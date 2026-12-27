@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseGithubUrl } from "@/lib/github";
+import { profilePath } from "@/lib/routes";
 import { Navbar } from "@/components/Navbar";
 import {
   ArrowRight,
@@ -25,7 +26,7 @@ export default function HomePage() {
       return;
     }
     setError(null);
-    router.push(`/dashboard?user=${encodeURIComponent(parsed.username)}`);
+    router.push(profilePath(parsed.username));
   };
 
   const handleSubmit = (e: React.FormEvent) => {

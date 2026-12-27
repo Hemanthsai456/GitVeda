@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseGithubUrl } from "@/lib/github";
+import { profilePath } from "@/lib/routes";
 import {
   clearClientSettings,
   loadClientSettings,
@@ -92,7 +93,7 @@ export function Navbar({
     const parsed = parseGithubUrl(query);
     if (!parsed.ok) return;
     setNavigating(true);
-    router.push(`/dashboard?user=${encodeURIComponent(parsed.username)}`);
+    router.push(profilePath(parsed.username));
     setTimeout(() => setNavigating(false), 600);
   };
 

@@ -80,7 +80,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/dashboard?user=Hemanthsai456"
+                  href="/u/Hemanthsai456"
                   className="transition-colors hover:text-emerald-400"
                 >
                   Sample Dashboard
@@ -88,7 +88,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/dashboard?user=shadcn"
+                  href="/u/shadcn"
                   className="transition-colors hover:text-emerald-400"
                 >
                   Try @shadcn
