@@ -32,6 +32,46 @@ export interface ReadmeDepth {
   scoreRatio: number; // 0..1
 }
 
+export type ProjectDomainType =
+  | "Full-Stack App"
+  | "API / Backend"
+  | "Frontend / UI"
+  | "Data Analytics / BI"
+  | "Data Engineering / ETL"
+  | "ML / AI"
+  | "CLI / DevTool"
+  | "Library / SDK"
+  | "Systems / Infra"
+  | "Mobile App"
+  | "Automation / Other";
+
+export interface FlagshipMeta {
+  tier: "primary" | "secondary";
+  source: "gemini" | "deterministic";
+  projectType: ProjectDomainType;
+  projectScale:
+    | "Production-Scale"
+    | "Multi-Layer"
+    | "Substantial Single-Domain"
+    | "Focused Tool"
+    | "Small Script";
+  valueSignal:
+    | "Strong Real-World Value"
+    | "Strong Analytical / Insight Depth"
+    | "Solid Technical Execution"
+    | "Generic / Tutorial";
+  originality: "Original Build" | "Customized Template" | "Likely Tutorial/Clone";
+  whatItDoes: string;
+  selectionScore?: number;
+}
+
+export interface SecondaryFlagship {
+  name: string;
+  full_name: string;
+  html_url: string;
+  meta: FlagshipMeta;
+}
+
 export interface FlagshipRepoInspection {
   name: string;
   full_name: string;
@@ -63,6 +103,7 @@ export interface FlagshipRepoInspection {
   authorCommitterSkewDays: number;
   aiTraces: string[]; // e.g. ["CLAUDE.md", "Co-Authored-By agent trailer"]
   liveUrlOk: boolean | null;
+  meta?: FlagshipMeta;
 }
 
 export interface ContributingFork {
@@ -153,6 +194,7 @@ export interface GitHubData {
   totalForks: number;
   commitActivity: { week: string; commits: number }[];
   flagshipInspections?: FlagshipRepoInspection[];
+  secondaryFlagships?: SecondaryFlagship[];
   collaboration?: CollaborationSignals;
   profileReadme?: ProfileReadmeAnalysis;
   contributionWindow?: ContributionWindow;

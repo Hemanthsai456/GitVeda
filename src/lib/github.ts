@@ -4,6 +4,7 @@ import type {
   ContributingFork,
   ContributionWindow,
   EvidenceLink,
+  FlagshipMeta,
   FlagshipRepoInspection,
   GitHubData,
   GitHubProfile,
@@ -11,6 +12,13 @@ import type {
   ProfileReadmeAnalysis,
   ReadmeDepth,
 } from "./types";
+import {
+  isLikelyTutorialOrClone,
+  rankFlagshipsDeterministic,
+  rankFlagshipsWithGemini,
+  stripBadgesAndComments,
+  type ShortlistCandidate,
+} from "./flagship-ranker";
 
 const GH_API = "https://api.github.com";
 const GH_GRAPHQL = "https://api.github.com/graphql";
@@ -26,6 +34,7 @@ export class GitHubApiError extends Error {
 export interface FetchGitHubOptions {
   userToken?: string;
   includePrivateAggregate?: boolean;
+  geminiApiKey?: string;
 }
 
 const GH_USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
@@ -302,12 +311,14 @@ function isNonProjectRepo(
   return false;
 }
 
-function selectFlagshipRepos(
+function buildFlagshipShortlist(
   repos: GitHubRepo[],
   username: string,
-  profileBlog?: string | null,
+  profileBlog: string | null | undefined,
   pinnedRepoNames: string[] = [],
-): GitHubRepo[] {
+  fullReadmeMap: Map<string, string>,
+  limit = 12,
+): ShortlistCandidate[] {
   const now = Date.now();
   const pinnedSet = new Set(pinnedRepoNames.map((n) => n.toLowerCase()));
   const baseCandidates = repos.filter(
@@ -321,53 +332,58 @@ function selectFlagshipRepos(
     (r) => !isNonProjectRepo(r, username, profileBlog),
   );
 
-  // Rank balances repo care ("taken care of"), recency (so strong new projects
-  // are never missed), and a soft reference boost for pinned repos without
-  // fixating on pins alone. Lifespan is capped low to avoid favoring old repos.
-  const rank = (list: GitHubRepo[]) =>
-    list
-      .map((r) => {
-        const lifespanDays = Math.max(
-          0,
-          (new Date(r.pushed_at).getTime() - new Date(r.created_at).getTime()) / 86400000,
-        );
-        const daysSincePush = Math.max(0, (now - new Date(r.pushed_at).getTime()) / 86400000);
-        const spdx = r.license?.spdx_id ?? "";
-        const hasOsiLicense = !!spdx && spdx !== "NOASSERTION" && spdx !== "NONE";
-        const readmeLen = r.readme_excerpt?.trim().length ?? 0;
-        const topicCount = r.topics?.length ?? 0;
+  const scoreCandidate = (r: GitHubRepo): ShortlistCandidate => {
+    const lifespanDays = Math.max(
+      0,
+      (new Date(r.pushed_at).getTime() - new Date(r.created_at).getTime()) / 86400000,
+    );
+    const daysSincePush = Math.max(0, (now - new Date(r.pushed_at).getTime()) / 86400000);
+    const spdx = r.license?.spdx_id ?? "";
+    const hasOsiLicense = !!spdx && spdx !== "NOASSERTION" && spdx !== "NONE";
+    const readmeClean = stripBadgesAndComments(fullReadmeMap.get(r.full_name) ?? r.readme_excerpt);
+    const topicCount = r.topics?.length ?? 0;
 
-        const recencyPts =
-          daysSincePush <= 90 ? 12 : daysSincePush <= 180 ? 8 : daysSincePush <= 365 ? 5 : 0;
-        const readmePts = r.has_readme ? (readmeLen >= 250 ? 20 : 15) : 0;
-        const topicPts = topicCount >= 2 ? 8 : topicCount === 1 ? 4 : 0;
-        const pinnedBoost = pinnedSet.has(r.name.toLowerCase()) ? 12 : 0;
+    const recencyPts =
+      daysSincePush <= 90 ? 12 : daysSincePush <= 180 ? 8 : daysSincePush <= 365 ? 5 : 0;
+    const readmePts = r.has_readme ? (readmeClean.length >= 250 ? 20 : 15) : 0;
+    const topicPts = topicCount >= 2 ? 8 : topicCount === 1 ? 4 : 0;
+    const pinnedBoost = pinnedSet.has(r.name.toLowerCase()) ? 12 : 0;
 
-        const substance =
-          readmePts +
-          (r.description && r.description.trim().length > 8 ? 10 : 0) +
-          topicPts +
-          (r.homepage ? 7 : 0) +
-          (hasOsiLicense ? 5 : 0) +
-          recencyPts +
-          pinnedBoost +
-          (r.language ? 5 : 0) +
-          Math.min(18, Math.log10(Math.max(1, r.size)) * 7) +
-          Math.min(8, lifespanDays * 0.15) +
-          Math.min(8, Math.log2(r.stargazers_count + 1) * 1.5);
+    const baseScore =
+      readmePts +
+      (r.description && r.description.trim().length > 8 ? 10 : 0) +
+      topicPts +
+      (r.homepage ? 7 : 0) +
+      (hasOsiLicense ? 5 : 0) +
+      recencyPts +
+      pinnedBoost +
+      (r.language ? 5 : 0) +
+      Math.min(18, Math.log10(Math.max(1, r.size)) * 7) +
+      Math.min(8, lifespanDays * 0.15) +
+      Math.min(8, Math.log2(r.stargazers_count + 1) * 1.5);
 
-        return { repo: r, substance };
-      })
-      .sort((a, b) => b.substance - a.substance)
-      .map((x) => x.repo);
+    return {
+      repo: r,
+      baseScore,
+      readmeClean,
+      isLikelyClone: isLikelyTutorialOrClone(r, readmeClean),
+    };
+  };
 
-  const primary = rank(projectCandidates).slice(0, 6);
+  const primary = projectCandidates
+    .map(scoreCandidate)
+    .sort((a, b) => b.baseScore - a.baseScore)
+    .slice(0, limit);
+
   if (primary.length >= 3) return primary;
 
   // Backfill for sparse accounts with fewer than 3 project repos.
-  const used = new Set(primary.map((r) => r.full_name));
-  const fallback = rank(baseCandidates.filter((r) => !used.has(r.full_name)));
-  return [...primary, ...fallback].slice(0, 6);
+  const used = new Set(primary.map((c) => c.repo.full_name));
+  const fallback = baseCandidates
+    .filter((r) => !used.has(r.full_name))
+    .map(scoreCandidate)
+    .sort((a, b) => b.baseScore - a.baseScore);
+  return [...primary, ...fallback].slice(0, limit);
 }
 
 function analyzeTreePaths(paths: string[]) {
@@ -459,6 +475,7 @@ async function inspectFlagshipRepo(
   headers: HeadersInit,
   useUserToken: boolean,
   isForkContribution: boolean,
+  meta?: FlagshipMeta,
 ): Promise<{ inspection: FlagshipRepoInspection; rateLimited: boolean }> {
   let rateLimited = false;
   const lifespanDays = Math.max(
@@ -614,6 +631,7 @@ async function inspectFlagshipRepo(
       authorCommitterSkewDays: skewCount > 0 ? Math.round((totalSkewDays / skewCount) * 10) / 10 : 0,
       aiTraces,
       liveUrlOk,
+      meta,
     },
   };
 }
@@ -923,16 +941,25 @@ export async function fetchGitHubData(
     token ? fetchGraphQLWindow(username, headers, useUserToken) : Promise.resolve(null),
   ]);
 
-  const flagshipCandidates = selectFlagshipRepos(
+  const shortlist = buildFlagshipShortlist(
     repos,
     username,
     profile.blog,
     graphqlWindow?.pinnedRepoNames ?? [],
+    fullReadmeMap,
+    12,
   );
+
+  // Iteration 1: Gemini semantic ranking when key is available;
+  // Iteration 2: Full domain-aware deterministic fallback otherwise.
+  const flagshipRanking = options.geminiApiKey?.trim()
+    ? await rankFlagshipsWithGemini(shortlist, options.geminiApiKey.trim())
+    : rankFlagshipsDeterministic(shortlist);
+
   let rateLimitedPartial = false;
 
   const flagshipResults = await Promise.all(
-    flagshipCandidates.map((r) =>
+    flagshipRanking.primaryRepos.map((r) =>
       inspectFlagshipRepo(
         r,
         username,
@@ -940,6 +967,7 @@ export async function fetchGitHubData(
         headers,
         useUserToken,
         false,
+        flagshipRanking.primaryMeta.get(r.full_name),
       ),
     ),
   );
@@ -1003,6 +1031,7 @@ export async function fetchGitHubData(
     totalForks,
     commitActivity,
     flagshipInspections: flagshipResults.map((x) => x.inspection),
+    secondaryFlagships: flagshipRanking.secondaryFlagships,
     collaboration: collabResult.collaboration,
     profileReadme,
     contributionWindow,

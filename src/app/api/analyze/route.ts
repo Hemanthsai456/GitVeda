@@ -18,14 +18,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
+    const key = body.apiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || "";
+
     const github = await fetchGitHubData(parsed.username, {
       userToken: body.githubToken,
       includePrivateAggregate: body.includePrivateAggregate === true,
+      geminiApiKey: key,
     });
     const gitScore = computeGitScore(github);
     const recruiterScore = computeRecruiterScore(github);
 
-    const key = body.apiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || "";
     let ai = null;
     let aiError: string | undefined;
 
