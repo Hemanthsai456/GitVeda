@@ -40,3 +40,13 @@ Uses smooth diminishing-returns curves $\text{max} \times \frac{x}{x + k}$ (no c
 - **Confidence Badge (`High` / `Medium` / `Low`)**: Reflects how many flagship repos were tree-inspected and whether collaboration/GraphQL data succeeded without rate limiting.
 - **Informational Context Flags (No Penalties)**: `AI_AGENT_TRACES`, `DATE_SKEW` (common with `git rebase`/`cherry-pick`), `PROFILE_README_BADGE_WALL`, and `PRIVATE_WORK_INVISIBLE`.
 - **No Verdict Labels**: Avoids `"Newbie"`, `"Intern"`, `"Senior"`, or `"Staff"` labels.
+
+---
+
+## Flagship Selection (Domain-Fair, Two-Iteration)
+
+Before Pillar 1 & Pillar 3 inspection, `src/lib/github.ts` and `src/lib/flagship-ranker.ts` select the **Top 6 Flagship Repositories** (plus up to 3–4 **`Near Flagship`** secondary repos when scores are close):
+
+1. **Non-Project Filtering (`isNonProjectRepo`)**: Excludes profile READMEs (`username/username`), `.github`, `*.github.io`, portfolios (including `profile.blog === repo.homepage`), dotfiles, awesome lists, notes, DSA/practice repos, and tiny/language-less stubs.
+2. **Top-12 Shortlist (`buildFlagshipShortlist`)**: Balances care/packaging (README depth, description, topics, live URL, OSI license, language), **recency** (so strong new builds are never buried), a low-capped lifespan (`8 pts`), and a **soft `+12` pinned-repo boost**.
+3. **Iteration 1 (Gemini Semantic Ranking)** / **Iteration 2 (Deterministic Fallback)**: Evaluates each project according to **its own domain** across 11 types (`Data Analytics / BI`, `ML / AI`, `Data Engineering / ETL`, `Full-Stack App`, `API / Backend`, `Frontend / UI`, `CLI / DevTool`, `Library / SDK`, `Systems / Infra`, `Mobile App`, `Automation / Other`), with a soft penalty for obvious tutorials/clones (`todo-app`, `calculator`, `netflix-clone`, default starter READMEs).

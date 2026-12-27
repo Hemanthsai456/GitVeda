@@ -1,16 +1,17 @@
-# GitHub Analyzer — GitHub Profile Intelligence & Recruiter Audit
+# GitHub Analyzer - GitHub Profile Intelligence & Recruiter Audit
 
-GitHub Analyzer is a Next.js 15 web application that analyzes any public GitHub profile to produce a **700-point deterministic `GitScore`**, an **AI-powered recruiter critique & brand rewrite** (via Google Gemini 2.5 Flash), a **per-repository audit**, and an **actionable project roadmap**.
+GitHub Analyzer is a Next.js 15 web application that analyzes any public GitHub profile to produce a **1000-point deterministic Recruiter-Signal Index**, domain-fair **Flagship & Near-Flagship repository ranking**, an **evidence-linked craft & collaboration audit**, and an **optional AI-modeled recruiter summary** (via Google Gemini 3.5 Flash Lite).
 
 ---
 
 ## Features
 
-- **1000-Point Deterministic Recruiter-Signal Index (v2.0)**: Evaluates 4 independent, evidence-linked pillars (`Engineering Craft & Hygiene`, `Third-Party Validation & Collaboration`, `Flagship System Depth & Ownership`, `Recruiter Navigation & Cadence`) with zero LLM dependency, clickable proof links, a Confidence badge, and an `INSUFFICIENT_PUBLIC_DATA` state for sparse/private-work profiles.
-- **AI Recruiter Critique (`gemini-3.5-flash-lite`)**: Generates a 30-second recruiter first impression, detailed assessment, top 5 strengths/weaknesses, missing skills, and per-repo ratings.
-- **Brand Rewrite Studio**: Rewrites your GitHub bio, LinkedIn headline & About section, and generates a complete GitHub profile `README.md` template.
-- **Repository Audit & Roadmap**: Inspects non-fork repositories, fetches `README.md` excerpts via `raw.githubusercontent.com` (zero GitHub API rate-limit cost), and generates tailored portfolio project ideas.
-- **Two-Mode GitHub Token Handling & Privacy Guards**: Mode 1 runs public scans (using optional server `GITHUB_TOKEN` or unauthenticated fallback). Mode 2 lets users supply their own GitHub PAT (`sessionStorage`, `cache: "no-store"`) for 5,000 req/hr + GraphQL Deep Scans while strictly stripping cross-user private repos.
+- **1000-Point Deterministic Recruiter-Signal Index**: Evaluates 4 independent, evidence-linked pillars (`Engineering Craft & Hygiene`, `Third-Party Validation & Collaboration`, `Flagship System Depth & Ownership`, `Recruiter Navigation & Cadence`) with zero LLM dependency, clickable proof links, a **Confidence** badge (`High`/`Medium`/`Low`), a click-triggered **Score Band Guide** with research disclaimer, and an `INSUFFICIENT_PUBLIC_DATA` state for sparse/private-work profiles.
+- **Domain-Fair Flagship Ranking (`src/lib/flagship-ranker.ts`)**: Filters out non-project repos (profile READMEs, portfolios, `*.github.io`, dotfiles, awesome lists, DSA/notes, sandboxes), shortlists the top 12 real projects (recency + care + soft pinned boost), and evaluates across **11 domains** (`Data Analytics / BI`, `ML / AI`, `Data Engineering / ETL`, `Full-Stack App`, `API / Backend`, `Frontend / UI`, `CLI / DevTool`, `Library / SDK`, `Systems / Infra`, `Mobile App`, `Automation / Other`) - using Gemini when available and a full deterministic fallback when unavailable. Surfaces close runners-up as **Near Flagship** repos.
+- **Clean, Validated URL Routing**: Pretty canonical routes (`/u/{username}`, `/u/{username}/repos`, `/u/{username}/brand`, `/u/{username}/roadmap`) with strict server-side validation, safe legacy redirect from `/dashboard?user=...&tab=...`, custom 404 page, and HTTP security headers.
+- **Two-Mode GitHub Token Handling & Privacy Guards**: Public scans work with optional server `GITHUB_TOKEN` or unauthenticated REST. Users can also add their own read-only GitHub PAT (`sessionStorage`, `cache: "no-store"`) and optional Gemini API key (`localStorage`) in **Settings** for higher rate limits, full GraphQL contribution history, and extra privacy (cross-user private repos are strictly stripped).
+- **Light / Dark / System Default Theme**: Smooth theme switcher persisted in `localStorage` with an anti-flash init script.
+- **Optional AI Recruiter Brief (`gemini-3.5-flash-lite`)**: Generates evidence-first qualitative summaries with retry-with-backoff on transient `503`/`429` spikes. Never invents numeric scores, and hides raw API errors behind a clean fallback message.
 
 ---
 
@@ -18,9 +19,9 @@ GitHub Analyzer is a Next.js 15 web application that analyzes any public GitHub 
 
 - **Framework**: Next.js 15 (`App Router`, React 19, TypeScript 5.8)
 - **Styling**: Tailwind CSS v4, `lucide-react`
-- **AI**: Google Gemini API (`gemini-3.5-flash-lite`)
-- **Data**: GitHub REST API v3 & `raw.githubusercontent.com`
-- **Database/Config (optional)**: `@supabase/supabase-js`, `@supabase/ssr`
+- **AI (optional)**: Google Gemini API (`gemini-3.5-flash-lite`, supports `AQ...` and `AIza...` keys)
+- **Data**: GitHub REST API v3, GitHub GraphQL API v4, & `raw.githubusercontent.com`
+- **Linting & Tests**: ESLint 9 flat config (`eslint.config.mjs`), Node.js built-in test runner (`node --test`)
 
 ---
 
@@ -40,8 +41,8 @@ Copy `.env.example` to `.env` and add your keys:
 cp .env.example .env
 ```
 
-- `GEMINI_API_KEY` *(required for AI insights)* — Google AI Studio / Gemini API key (`AQ...` or `AIza...`).
-- `GITHUB_TOKEN` *(recommended)* — GitHub Personal Access Token (`public_repo` read-only) to increase the GitHub API rate limit from **60 req/hr** to **5,000 req/hr**.
+- `GITHUB_TOKEN` *(recommended)* - Public-only, read-only GitHub Personal Access Token to increase rate limits from **60 req/hr** to **5,000 req/hr** and unlock GraphQL `contributionsCollection` & `pinnedItems`.
+- `GEMINI_API_KEY` *(optional)* - Google AI Studio / Gemini API key (`AQ...` or `AIza...`) for optional AI-modeled summaries.
 
 ### 3. Run the Development Server
 
@@ -49,26 +50,26 @@ cp .env.example .env
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), enter any GitHub username or profile URL (e.g., `octocat` or `https://github.com/octocat`), and inspect the dashboard.
+Open [http://localhost:3000](http://localhost:3000) and enter any GitHub username or profile URL (e.g., `octocat` -> `/u/octocat`).
 
-### 4. Build & Lint
+### 4. Verify (Typecheck, Tests, Lint, Build)
 
 ```bash
+npx tsc --noEmit
+node --test tests/recruiter-score.test.mts tests/flagship-and-routes.test.mts
 npm run lint
 npm run build
-npm run start
 ```
 
 ---
 
 ## Documentation
 
-- [Architecture Overview](docs/ARCHITECTURE.md) — App Router structure, data flow, and component breakdown.
-- [Scoring System (v2.0 Recruiter-Signal Index)](docs/SCORING.md) — Exact breakdown of the 1000-point 4-pillar deterministic rubric.
-- [Implementation Steps](docs/IMPLEMENTATION_STEPS.md) — Completed v2.0 implementation tracker.
-- [Recruiter-POV Scoring Plan (v2.0)](docs/RECRUITER_SCORING_PLAN.md) — Draft plan for the 1000-point Recruiter-Signal Index.
-- [API Reference](docs/API.md) — Request/response contracts for `/api/analyze` and `/api/ideas`.
-- [Research & References](docs/REFERENCES.md) — Empirical papers, standards, and compliance sources behind the scoring design.
+- [Architecture Overview](docs/ARCHITECTURE.md) - App Router structure, routing, security headers, data flow, and components.
+- [Scoring System (Recruiter-Signal Index)](docs/SCORING.md) - Exact 1000-point 4-pillar deterministic rubric & flagship ranking rules.
+- [API Reference](docs/API.md) - Request/response contracts for `/api/analyze` and `/api/ideas`.
+- [Research & References](docs/REFERENCES.md) - Empirical papers, standards, and compliance sources behind the design.
+- [Implementation Steps](docs/IMPLEMENTATION_STEPS.md) - Completed step-by-step transition tracker.
 
 ---
 
@@ -78,29 +79,44 @@ npm run start
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── analyze/route.ts   # POST: GitHub fetch + GitScore + Gemini analysis
-│   │   │   └── ideas/route.ts     # POST: AI portfolio project idea generator
-│   │   ├── dashboard/page.tsx     # Main analysis dashboard
-│   │   ├── layout.tsx             # Root layout & metadata
-│   │   └── page.tsx               # Landing page & profile search
+│   │   │   ├── analyze/route.ts       # POST: GitHub fetch + RSI + optional Gemini brief
+│   │   │   └── ideas/route.ts         # POST: AI portfolio project idea generator
+│   │   ├── dashboard/page.tsx         # Safe redirect from legacy /dashboard?user=...
+│   │   ├── u/[username]/
+│   │   │   ├── page.tsx               # Canonical /u/{username} overview route
+│   │   │   └── [tab]/page.tsx         # Validated /u/{username}/{tab} route
+│   │   ├── globals.css                # Tailwind v4 + Light/Dark theme rules
+│   │   ├── layout.tsx                 # Root layout, theme init script, Footer
+│   │   ├── not-found.tsx              # Custom 404 page
+│   │   └── page.tsx                   # Landing page & profile search
 │   ├── components/
-│   │   ├── BrandStudioTab.tsx     # Bio, LinkedIn, and profile README generator
-│   │   ├── Navbar.tsx             # Top navigation & settings trigger
-│   │   ├── OverviewTab.tsx        # Category breakdown & AI KPIs
-│   │   ├── RepositoriesTab.tsx    # Per-repo inspection & ratings
-│   │   ├── RoadmapTab.tsx         # Actionable project roadmap & idea generator
-│   │   ├── ScoreRing.tsx          # 700-pt circular score visualization
-│   │   └── SettingsModal.tsx      # Client-side Gemini API key settings
+│   │   ├── BrandStudioTab.tsx         # Brand Studio tab (in development)
+│   │   ├── Footer.tsx                 # Project, weights, creator & feedback footer
+│   │   ├── Navbar.tsx                 # Fixed top navbar with tabs, theme & settings
+│   │   ├── OverviewTab.tsx            # AI-modeled brief & deterministic fallback cards
+│   │   ├── ProfileDashboard.tsx       # Shared dashboard client shell
+│   │   ├── RepositoriesTab.tsx        # Flagship/near-flagship audit, hygiene, filters
+│   │   ├── RoadmapTab.tsx             # Roadmap tab (in development)
+│   │   ├── ScoreRing.tsx              # 1000-pt ring, 4 pillars & Info score guide
+│   │   ├── SettingsModal.tsx          # BYO GitHub PAT & Gemini key modal
+│   │   └── ThemeToggle.tsx            # Light / System / Dark switcher
 │   └── lib/
-│       ├── gemini.ts              # Gemini 3.5 Flash Lite structured JSON prompt & client
-│       ├── git-score.ts           # Deterministic 700-pt GitScore engine
-│       ├── github.ts              # URL parser, GitHub API & README fetcher
-│       ├── types.ts               # Shared TypeScript interfaces
-│       └── utils.ts               # Styling & utility helpers
-├── docs/                          # Project documentation
-├── supabase/                      # Supabase config & migrations
-├── .env.example                   # Environment variable template
-└── .gitignore                     # Git ignore rules
+│       ├── client-settings.ts         # Browser sessionStorage/localStorage helpers
+│       ├── flagship-ranker.ts         # Domain-fair Gemini + deterministic flagship ranker
+│       ├── gemini.ts                  # Gemini 3.5 Flash Lite client with retry backoff
+│       ├── git-score.ts               # Deterministic 1000-pt RSI & flagship fallback
+│       ├── github.ts                  # GitHub REST/GraphQL ingestion & privacy guards
+│       ├── routes.ts                  # Username/tab validators & profilePath helper
+│       ├── types.ts                   # Shared TypeScript interfaces
+│       └── utils.ts                   # Utility helpers
+├── tests/
+│   ├── flagship-and-routes.test.mts   # Flagship domain & route validation tests
+│   └── recruiter-score.test.mts       # Deterministic scoring engine tests
+├── docs/                              # Project documentation
+├── eslint.config.mjs                  # ESLint 9 flat config
+├── next.config.ts                     # Image config & HTTP security headers
+├── .env.example                       # Environment variable template
+└── .gitignore                         # Git ignore rules
 ```
 
 ---
@@ -108,11 +124,11 @@ npm run start
 ## Security & Privacy Notes
 
 - Never commit `.env` or real API keys.
-- `GITHUB_TOKEN` is read only on the server (`src/lib/github.ts`) and never exposed to the client.
-- If `GEMINI_API_KEY` is not set in `.env`, users can optionally enter a key in the Settings modal, which is sent only in the `POST` body to `/api/analyze` and `/api/ideas`.
+- Server `GITHUB_TOKEN` is read only on the server (`src/lib/github.ts`) and should be scoped to **public-only, read-only** access.
+- User-supplied GitHub tokens stay in `sessionStorage`, run with `cache: "no-store"`, verify identity via `GET /user`, and strictly filter out `private === true` repositories on cross-user analysis.
 
 ---
 
 ## License
 
-All Rights Reserved — Copyright (c) 2026 Hemanth Sai Charagundla. See [LICENSE](LICENSE) for details. No part of this repository may be copied, modified, redistributed, or used without prior written permission.
+All Rights Reserved - Copyright (c) 2026 Hemanth Sai Charagundla. See [LICENSE](LICENSE) for details. No part of this repository may be copied, modified, redistributed, or used without prior written permission.

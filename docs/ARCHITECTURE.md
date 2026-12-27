@@ -1,6 +1,6 @@
 # Architecture Overview
 
-GitHub Analyzer is built on **Next.js 15 (App Router)** with a clear separation between public GitHub data collection, deterministic scoring, and optional LLM-powered career coaching.
+GitHub Analyzer is built on **Next.js 15 (App Router)** with a clear separation between public GitHub data collection, domain-fair flagship ranking, deterministic scoring, and optional LLM-powered narrative summaries.
 
 ---
 
@@ -10,42 +10,63 @@ GitHub Analyzer is built on **Next.js 15 (App Router)** with a clear separation 
 User Input (username / github.com URL)
         │
         ▼
-  parseGithubUrl()               [src/lib/github.ts]
+  parseGithubUrl() / validateRouteUsername()   [src/lib/github.ts, src/lib/routes.ts]
         │
         ▼
-  POST /api/analyze              [src/app/api/analyze/route.ts]
-        ├──► fetchGitHubData()   -> GitHub REST API (/users, /repos)
-        │                        -> raw.githubusercontent.com (README.md)
-        ├──► computeGitScore()   -> Deterministic 700-pt scoring [src/lib/git-score.ts]
-        └──► runGeminiAnalysis() -> Gemini 3.5 Flash Lite JSON schema [src/lib/gemini.ts]
+  Clean Route: /u/{username} or /u/{username}/{tab}
+  (Legacy /dashboard?user=... redirects safely via src/app/dashboard/page.tsx)
         │
         ▼
-  FullReport JSON -> Dashboard UI [src/app/dashboard/page.tsx]
+  POST /api/analyze                            [src/app/api/analyze/route.ts]
+        ├──► fetchGitHubData()                 -> REST API + optional GraphQL (365d window)
+        │                                      -> raw.githubusercontent.com (READMEs, workflows)
+        │                                      -> buildFlagshipShortlist() (top 12 projects)
+        │                                      -> rankFlagshipsWithGemini() / deterministic fallback
+        │                                      -> Git Trees + Actions + Releases + Commits (top 6)
+        ├──► computeRecruiterScore()           -> 1000-pt 4-pillar RSI [src/lib/git-score.ts]
+        └──► runGeminiAnalysis() (optional)    -> Bounded Gemini 3.5 Flash Lite brief [src/lib/gemini.ts]
+        │
+        ▼
+  FullReport JSON -> ProfileDashboard [src/components/ProfileDashboard.tsx]
 ```
+
+---
+
+## Routing & Security
+
+- **Canonical routes**:
+  - `/` - Landing page & profile search (`src/app/page.tsx`).
+  - `/u/[username]` - Profile overview (`src/app/u/[username]/page.tsx`).
+  - `/u/[username]/[tab]` - Validated section tabs: `repos`, `brand`, `roadmap` (`overview` redirects to `/u/[username]`).
+  - `/dashboard` - Server redirect for legacy query-string links (`?user=...&tab=...`).
+  - Invalid usernames (traversal `..`, `/`, `?`, `#`, `\`, reserved GitHub paths) or unknown tabs return `notFound()` (`src/app/not-found.tsx`).
+- **HTTP Security Headers (`next.config.ts`)**: `poweredByHeader: false`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Strict-Transport-Security`.
 
 ---
 
 ## Key Modules
 
-### 1. Data Ingestion (`src/lib/github.ts`)
-- **`parseGithubUrl(input)`**: Normalizes `@username`, plain `username`, or `https://github.com/username` URLs, validates against GitHub's username regex, and rejects reserved GitHub paths (`explore`, `settings`, `topics`, etc.).
-- **`fetchGitHubData(username)`**:
-  - Fetches profile metadata from `GET /users/{username}` (with `next: { revalidate: 300 }` caching).
-  - Paginates `GET /users/{username}/repos?per_page=100&sort=updated` up to 5 pages (500 repos), filtering out forks while tracking `forkCount`.
-  - Selects the top 12 non-fork repos by star count as `pinned`.
-  - Batch-fetches `README.md` / `readme.md` directly from `raw.githubusercontent.com` in batches of 15 (consuming zero `api.github.com` rate-limit quota) and stores a 600-character excerpt.
-  - Aggregates language counts, total stars, total forks, and 12-week push activity.
+### 1. Data Ingestion & Privacy Guards (`src/lib/github.ts`)
+- **Two-mode token handling**: Uses server `GITHUB_TOKEN` (or unauthenticated REST) for public scans, or a user-supplied PAT with `cache: "no-store"` and `GET /user` identity verification (strictly filtering `private === true` on cross-user analysis).
+- **Non-project filtering (`isNonProjectRepo`)**: Excludes profile READMEs, `*.github.io`, `.github`, portfolios (`profile.blog === repo.homepage`), dotfiles, awesome lists, notes, DSA/practice repos, and tiny/language-less stubs.
+- **Shortlist & inspection**: Builds a top-12 shortlist (`buildFlagshipShortlist`) using care/packaging, recency, and a soft `+12` pinned-repo boost, then inspects the selected top 6 via Git Trees, Actions Runs, Releases, commit timing, SHA-pinned Actions, and full `README.md` depth.
 
-### 2. Deterministic Scoring (`src/lib/git-score.ts`)
-- Computes 5 independent category scores (each clamped `0–140`, summing to `0–700`) and assigns a display tier. See [SCORING.md](SCORING.md) for exact formulas.
+### 2. Domain-Fair Flagship Ranker (`src/lib/flagship-ranker.ts`)
+- Evaluates projects across **11 domains** (`Data Analytics / BI`, `ML / AI`, `Data Engineering / ETL`, `Full-Stack App`, `API / Backend`, `Frontend / UI`, `CLI / DevTool`, `Library / SDK`, `Systems / Infra`, `Mobile App`, `Automation / Other`).
+- **Iteration 1**: Calls `gemini-3.5-flash-lite` with badge-stripped evidence packets and validates returned names strictly against the shortlist.
+- **Iteration 2**: Automatic deterministic fallback producing the exact same `FlagshipMeta` shape + `secondaryFlagships` (`Near Flagship`).
 
-### 3. AI Analysis (`src/lib/gemini.ts`)
-- Calls `gemini-3.5-flash-lite` (`generateContent`) with `responseMimeType: "application/json"` and a strict `responseSchema` matching `AIAnalysis` in `src/lib/types.ts`.
-- Gracefully degrades if `GEMINI_API_KEY` is missing or fails: `/api/analyze` still returns `github` and `gitScore` with `ai: null` and a descriptive `aiError`.
+### 3. Deterministic Scoring (`src/lib/git-score.ts`)
+- Computes `RecruiterScoreResult` (`0-1000` across 4 independent pillars), `INSUFFICIENT_PUBLIC_DATA` gate, Confidence badge, informational context flags, and `pickBestFlagshipRepo()` fallback. See [SCORING.md](SCORING.md).
 
-### 4. Dashboard UI (`src/app/dashboard/page.tsx` & `src/components/*`)
-- **`ScoreRing.tsx`**: Displays the circular 700-point `GitScore` summary and interactive category breakdown.
-- **`OverviewTab.tsx`**: Renders category bars, AI KPI strip, strengths, weaknesses, and recruiter impressions.
-- **`RepositoriesTab.tsx`**: Lists repositories with metadata and per-repo AI ratings.
-- **`BrandStudioTab.tsx`**: Provides copyable GitHub bio, LinkedIn headline/About, and GitHub profile README markdown.
-- **`RoadmapTab.tsx`**: Displays the 4-step improvement roadmap and calls `/api/ideas` to generate custom portfolio project ideas.
+### 4. Bounded AI Brief (`src/lib/gemini.ts`)
+- Calls `gemini-3.5-flash-lite` with automatic retry backoff on `429`/`5xx`, zero LLM-invented numeric scores, and evidence-before-summary guardrails.
+- Raw Gemini error payloads are logged server-side only; the UI displays a clean fallback paragraph.
+
+### 5. UI Components (`src/components/*`)
+- **`Navbar.tsx`**: Fixed top navbar with centered section tabs, `ThemeToggle.tsx`, and `SettingsModal.tsx`.
+- **`ProfileDashboard.tsx`**: Full-width account search bar, Settings BYO-key banner, identity card, and tab host.
+- **`ScoreRing.tsx`**: `0-1000` ring, click-triggered `Info` (`i`) Score Band Guide popover (with research disclaimer & click-outside/`Escape` close), and 4 interactive pillar cards with proof links.
+- **`OverviewTab.tsx`**: AI-modeled recruiter brief (with explicit disclaimer) or deterministic fallback cards + top Flagship Repository card.
+- **`RepositoriesTab.tsx`**: Hygiene summary strip, active contributing forks, `Flagship` / `Near Flagship` badges, domain/scale/hygiene pills, filter pills, and ranked sorting.
+- **`Footer.tsx`**: Project summary, signal weights snapshot, creator links, and feedback CTA.
