@@ -46,36 +46,51 @@ export function OverviewTab({ report }: OverviewTabProps) {
         </div>
 
         {/* Deterministic Flagship Repository Fallback */}
-        {fallbackFlagship && (
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                <Award className="h-4 w-4" />
-                Flagship Repository
+        {fallbackFlagship && (() => {
+          const insp = (report.github.flagshipInspections ?? []).find(
+            (f) => f.name === fallbackFlagship.name,
+          );
+          return (
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                  <Award className="h-4 w-4" />
+                  Flagship Repository
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2.5 py-0.5 font-mono text-[10px] font-medium text-zinc-400">
+                    Deterministic fallback
+                  </span>
+                  <a
+                    href={fallbackFlagship.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-zinc-300 hover:text-emerald-400"
+                  >
+                    Open
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2.5 py-0.5 font-mono text-[10px] font-medium text-zinc-400">
-                  Deterministic fallback
-                </span>
-                <a
-                  href={fallbackFlagship.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-300 hover:text-emerald-400"
-                >
-                  Open
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
+              <h4 className="mt-2 font-mono text-base font-bold text-white">
+                {fallbackFlagship.name}
+              </h4>
+              {insp?.meta && (
+                <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-medium">
+                  <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-indigo-300">
+                    {insp.meta.projectType}
+                  </span>
+                  <span className="rounded-md border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-zinc-300">
+                    {insp.meta.projectScale}
+                  </span>
+                </div>
+              )}
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                {insp?.meta?.whatItDoes || fallbackFlagship.reason}
+              </p>
             </div>
-            <h4 className="mt-2 font-mono text-base font-bold text-white">
-              {fallbackFlagship.name}
-            </h4>
-            <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
-              {fallbackFlagship.reason}
-            </p>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Deterministic Signals Fallback (v2.0 Pillars when available) */}
         <div className="grid gap-4 md:grid-cols-2">
@@ -195,6 +210,22 @@ export function OverviewTab({ report }: OverviewTabProps) {
           <h4 className="mt-3 font-mono text-base font-semibold text-white">
             {ai.bestRepository.name}
           </h4>
+          {(() => {
+            const matched = (report.github.flagshipInspections ?? []).find(
+              (f) => f.name.toLowerCase() === ai.bestRepository.name.toLowerCase(),
+            );
+            if (!matched?.meta) return null;
+            return (
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-medium">
+                <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-indigo-300">
+                  {matched.meta.projectType}
+                </span>
+                <span className="rounded-md border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-zinc-300">
+                  {matched.meta.projectScale}
+                </span>
+              </div>
+            );
+          })()}
           <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
             {ai.bestRepository.reason}
           </p>

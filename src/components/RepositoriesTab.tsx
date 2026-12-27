@@ -43,6 +43,10 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
     () => github.flagshipInspections ?? [],
     [github.flagshipInspections],
   );
+  const secondaryFlagships = useMemo(
+    () => github.secondaryFlagships ?? [],
+    [github.secondaryFlagships],
+  );
   const contributingForks = useMemo(
     () => github.contributingForks ?? [],
     [github.contributingForks],
@@ -55,6 +59,10 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
   const flagshipRankMap = useMemo(
     () => new Map<string, number>(flagships.map((f, idx) => [f.full_name, idx])),
     [flagships],
+  );
+  const secondaryMap = useMemo(
+    () => new Map(secondaryFlagships.map((s, idx) => [s.full_name, { item: s, rank: idx }])),
+    [secondaryFlagships],
   );
 
   const aiRatingsMap = useMemo(
@@ -79,7 +87,7 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
     const q = filter.trim().toLowerCase();
     const filtered = github.repos.filter((r) => {
       const insp = inspectionMap.get(r.full_name);
-      if (mode === "flagship" && !insp) return false;
+      if (mode === "flagship" && !insp && !secondaryMap.has(r.full_name)) return false;
       if (mode === "hygiene" && !(insp && (insp.hasTests || insp.hasCI))) return false;
       if (mode === "no-readme" && r.has_readme) return false;
 
@@ -94,16 +102,23 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
 
     return [...filtered].sort((a, b) => {
       if (sortBy === "flagship") {
-        const ar = flagshipRankMap.get(a.full_name) ?? Number.MAX_SAFE_INTEGER;
-        const br = flagshipRankMap.get(b.full_name) ?? Number.MAX_SAFE_INTEGER;
-        if (ar !== br) return ar - br;
+        const ar = flagshipRankMap.get(a.full_name);
+        const br = flagshipRankMap.get(b.full_name);
+        if (ar !== undefined || br !== undefined) {
+          return (ar ?? Number.MAX_SAFE_INTEGER) - (br ?? Number.MAX_SAFE_INTEGER);
+        }
+        const as = secondaryMap.get(a.full_name)?.rank;
+        const bs = secondaryMap.get(b.full_name)?.rank;
+        if (as !== undefined || bs !== undefined) {
+          return (as ?? Number.MAX_SAFE_INTEGER) - (bs ?? Number.MAX_SAFE_INTEGER);
+        }
         return new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime();
       }
       if (sortBy === "stars") return b.stargazers_count - a.stargazers_count;
       if (sortBy === "size") return b.size - a.size;
       return new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime();
     });
-  }, [github.repos, inspectionMap, flagshipRankMap, filter, mode, sortBy]);
+  }, [github.repos, inspectionMap, flagshipRankMap, secondaryMap, filter, mode, sortBy]);
 
   return (
     <div className="space-y-6">
@@ -298,7 +313,7 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
           {(
             [
               { id: "all", label: `All (${github.repos.length})` },
-              { id: "flagship", label: `Flagship (${flagships.length})` },
+              { id: "flagship", label: `Flagship (${flagships.length}${secondaryFlagships.length > 0 ? `+${secondaryFlagships.length}` : ""})` },
               { id: "hygiene", label: "Has Tests / CI" },
               { id: "no-readme", label: `No README (${github.repos.length - readmeCount})` },
             ] as const
@@ -340,6 +355,8 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
             {displayedRepos.map((repo) => {
               const rating = aiRatingsMap.get(repo.name.toLowerCase());
               const insp = inspectionMap.get(repo.full_name);
+              const secondary = secondaryMap.get(repo.full_name)?.item;
+              const meta = insp?.meta ?? secondary?.meta;
               const updatedLabel = new Date(repo.pushed_at).toLocaleDateString(undefined, {
                 month: "short",
                 year: "numeric",
@@ -351,7 +368,9 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
                   className={`flex flex-col justify-between rounded-2xl border p-5 transition-colors hover:border-zinc-700 ${
                     insp
                       ? "border-emerald-500/25 bg-zinc-900/60"
-                      : "border-zinc-800/80 bg-zinc-900/50"
+                      : secondary
+                        ? "border-sky-500/20 bg-zinc-900/55"
+                        : "border-zinc-800/80 bg-zinc-900/50"
                   }`}
                 >
                   <div>
@@ -370,6 +389,11 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
                             <ShieldCheck className="h-3 w-3" />
                             Flagship
+                          </span>
+                        )}
+                        {!insp && secondary && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-sky-300">
+                            Near Flagship
                           </span>
                         )}
                       </div>
@@ -392,8 +416,20 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
                     </div>
 
                     <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-400">
-                      {repo.description || "No description provided."}
+                      {meta?.whatItDoes || repo.description || "No description provided."}
                     </p>
+
+                    {/* Domain Type & Scale tags for Flagship / Near-Flagship repos */}
+                    {meta && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] font-medium">
+                        <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-indigo-300">
+                          {meta.projectType}
+                        </span>
+                        <span className="rounded-md border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-zinc-300">
+                          {meta.projectScale}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Engineering Hygiene Pills for Inspected Flagship Repos */}
                     {insp && (
