@@ -33,7 +33,7 @@ export function SettingsModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
       <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-white">Analysis Mode &amp; Settings</h2>
+          <h2 className="text-base font-semibold text-white">Settings</h2>
           <button
             onClick={onClose}
             className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
@@ -48,11 +48,11 @@ export function SettingsModal({
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
             <label className="flex items-center gap-1.5 text-xs font-semibold text-white">
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              GitHub Personal Access Token (Optional - Deep Scan Mode)
+              GitHub Personal Access Token (Optional)
             </label>
             <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
-              Add a read-only personal token for higher GitHub rate limits and full GraphQL
-              contribution history using your own quota.
+              Add a read-only personal token for higher rate limits, full contribution
+              history, and all-repository deep scans using your own quota.
             </p>
             <input
               type="password"
@@ -77,9 +77,9 @@ export function SettingsModal({
             </label>
 
             <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
-              Privacy: Stored only in <code className="font-mono">sessionStorage</code> (cleared when tab closes),
-              never cached or logged on the server (<code className="font-mono">cache: &quot;no-store&quot;</code>).
-              When analyzing another user, private repos are strictly filtered out.
+              Kept only in your current browser tab (cleared when closed) and never stored
+              or logged on the server. When analyzing someone else, private repositories are
+              always excluded.
             </p>
           </div>
 
@@ -87,13 +87,11 @@ export function SettingsModal({
           <div>
             <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
               <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
-              Gemini API Key Override (Optional)
+              Gemini API Key (Optional)
             </label>
             <p className="mt-1 text-xs text-zinc-500">
-              By default, GitHub Analyzer uses the server&apos;s{" "}
-              <code className="font-mono">GEMINI_API_KEY</code> in <code className="font-mono">.env</code>.
-              You can optionally supply a personal <code className="font-mono">AQ...</code> or{" "}
-              <code className="font-mono">AIza...</code> key here.
+              Add your own Gemini key for higher reliability on AI summaries and repository
+              critiques. Stored only in your browser.
             </p>
             <input
               type="password"

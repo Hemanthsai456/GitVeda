@@ -133,7 +133,7 @@ export function Navbar({
   return (
     <>
       <header
-        className={`fixed left-0 right-0 top-0 z-40 border-b backdrop-blur-md transition-colors ${
+        className={`fixed left-0 right-0 top-0 z-40 border-b backdrop-blur-md transition-colors print:hidden ${
           scrolled
             ? "border-zinc-800/90 bg-zinc-950/90 shadow-sm shadow-black/10"
             : "border-zinc-800/70 bg-zinc-950/80"

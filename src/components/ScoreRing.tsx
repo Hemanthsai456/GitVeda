@@ -97,7 +97,7 @@ export function ScoreSummaryCard({ gitScore, recruiterScore }: ScoreProps) {
           : "border-zinc-700 bg-zinc-800/70 text-zinc-300";
 
     return (
-      <div className="relative flex h-full flex-col items-center justify-center rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 sm:flex-row sm:gap-8">
+      <div className="relative flex h-full flex-col items-center justify-center rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 sm:flex-row sm:gap-8 print:flex-row print:gap-5 print:p-4">
         {/* Info (i) icon button in top-right corner */}
         <button
           ref={triggerRef}
@@ -106,7 +106,7 @@ export function ScoreSummaryCard({ gitScore, recruiterScore }: ScoreProps) {
           title="Score band guide"
           aria-label="Toggle score band guide"
           aria-expanded={guideOpen}
-          className={`absolute right-4 top-4 rounded-full p-1 transition-colors ${
+          className={`absolute right-4 top-4 rounded-full p-1 transition-colors print:hidden ${
             guideOpen
               ? "bg-emerald-500/15 text-emerald-400"
               : "text-zinc-400 hover:bg-zinc-800 hover:text-emerald-400"
@@ -318,16 +318,17 @@ export function ScoreBreakdownSection({ gitScore, recruiterScore }: ScoreProps) 
 
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            4 Independent Signal Pillars - click any pillar for proof links
+            4 Independent Signal Pillars
+            <span className="print:hidden"> - click any pillar for proof links</span>
           </h3>
           <span className="font-mono text-[11px] text-zinc-500">
             Deterministic · Evidence-linked
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-2 print:gap-2.5">
           {recruiterScore.pillars.map((pillar) => {
             const isSelected = selectedPillar?.key === pillar.key;
             return (

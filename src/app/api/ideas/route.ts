@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guardApiRequest } from "@/lib/security";
 
 export interface ProjectIdea {
   title: string;
@@ -10,6 +11,13 @@ export interface ProjectIdea {
 }
 
 export async function POST(request: Request) {
+  const { blockedResponse } = guardApiRequest(request, {
+    name: "ideas",
+    limit: 12,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (blockedResponse) return blockedResponse;
+
   try {
     const body = (await request.json()) as {
       username?: string;

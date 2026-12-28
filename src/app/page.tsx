@@ -12,6 +12,7 @@ import {
   PenTool,
   Search,
   Sparkles,
+  Star,
 } from "lucide-react";
 
 export default function HomePage() {
@@ -40,9 +41,21 @@ export default function HomePage() {
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <div className="mx-auto max-w-3xl py-10 sm:py-16">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            GitHub Profile Intelligence & Recruiter Audit
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              GitHub Profile Intelligence &amp; Recruiter Audit
+            </div>
+
+            <a
+              href="https://github.com/Hemanthsai456/Github-Analyzer"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20"
+            >
+              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+              Star on GitHub
+            </a>
           </div>
 
           <h1 className="mt-5 text-3xl font-bold tracking-tight text-white sm:text-5xl">

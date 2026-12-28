@@ -58,9 +58,6 @@ export function OverviewTab({ report }: OverviewTabProps) {
                   Flagship Repository
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2.5 py-0.5 font-mono text-[10px] font-medium text-zinc-400">
-                    Deterministic fallback
-                  </span>
                   <a
                     href={fallbackFlagship.url}
                     target="_blank"
@@ -92,7 +89,7 @@ export function OverviewTab({ report }: OverviewTabProps) {
           );
         })()}
 
-        {/* Deterministic Signals Fallback (v2.0 Pillars when available) */}
+        {/* Signal Pillars Summary */}
         <div className="grid gap-4 md:grid-cols-2">
           {report.recruiterScore
             ? report.recruiterScore.pillars.map((pillar) => (

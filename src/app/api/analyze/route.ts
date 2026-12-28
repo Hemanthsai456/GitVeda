@@ -2,9 +2,18 @@ import { NextResponse } from "next/server";
 import { fetchGitHubData, GitHubApiError, parseGithubUrl } from "@/lib/github";
 import { computeGitScore, computeRecruiterScore } from "@/lib/git-score";
 import { runGeminiAnalysis } from "@/lib/gemini";
+import { guardApiRequest } from "@/lib/security";
+import { analyzePublicCache } from "@/lib/server-cache";
 import type { FullReport } from "@/lib/types";
 
 export async function POST(request: Request) {
+  const { blockedResponse, headers } = guardApiRequest(request, {
+    name: "analyze",
+    limit: 15,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (blockedResponse) return blockedResponse;
+
   try {
     const body = (await request.json()) as {
       input?: string;
@@ -12,14 +21,29 @@ export async function POST(request: Request) {
       githubToken?: string;
       includePrivateAggregate?: boolean;
       deepScanAllRepos?: boolean;
+      refresh?: boolean;
     };
 
     const parsed = parseGithubUrl(body.input ?? "");
     if (!parsed.ok) {
-      return NextResponse.json({ error: parsed.error }, { status: 400 });
+      return NextResponse.json({ error: parsed.error }, { status: 400, headers });
     }
 
-    const key = body.apiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || "";
+    const userApiKey = body.apiKey?.trim() || "";
+    const userToken = body.githubToken?.trim() || "";
+    const isPublicCacheable = !userApiKey && !userToken && body.deepScanAllRepos !== true;
+    const cacheKey = `analyze:${parsed.username.toLowerCase()}`;
+
+    if (isPublicCacheable && body.refresh !== true) {
+      const cached = analyzePublicCache.get<FullReport>(cacheKey);
+      if (cached) {
+        return NextResponse.json(cached, {
+          headers: { ...headers, "X-Cache": "HIT" },
+        });
+      }
+    }
+
+    const key = userApiKey || process.env.GEMINI_API_KEY?.trim() || "";
 
     const github = await fetchGitHubData(parsed.username, {
       userToken: body.githubToken,
@@ -65,11 +89,17 @@ export async function POST(request: Request) {
       analyzedAt: new Date().toISOString(),
     };
 
-    return NextResponse.json(report);
+    if (isPublicCacheable) {
+      analyzePublicCache.set(cacheKey, report);
+    }
+
+    return NextResponse.json(report, {
+      headers: { ...headers, "X-Cache": isPublicCacheable ? "MISS" : "BYPASS" },
+    });
   } catch (err) {
     const status = err instanceof GitHubApiError ? err.status : 500;
     const message =
       err instanceof Error ? err.message : "Unexpected error analyzing profile.";
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: message }, { status, headers });
   }
 }

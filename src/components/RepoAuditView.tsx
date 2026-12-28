@@ -380,7 +380,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
                     AI Repository Critique
                   </div>
                   <span className="font-mono text-[10px] text-zinc-400">
-                    AI-modeled from README &amp; inspection facts
+                    AI-assisted summary
                   </span>
                 </div>
                 <p className="mt-3 text-sm leading-relaxed text-zinc-200">
@@ -417,11 +417,10 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
               </div>
             ) : (
               <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 px-5 py-3.5 text-xs text-zinc-400">
-                Running in deterministic audit mode. AI narrative critique is unavailable right now -{" "}
+                AI repository summary is unavailable right now -{" "}
                 <span className="font-medium text-emerald-300">
-                  try again later or add your own Gemini API key in Settings
-                </span>{" "}
-                for AI-enhanced repo critique and tailored improvement steps.
+                  try again later or add your own Gemini API key in Settings.
+                </span>
               </div>
             )}
 
@@ -473,7 +472,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
                   Engineering Hygiene Checklist
                 </h2>
                 <span className="font-mono text-xs text-zinc-400">
-                  {data.inspection.treeInspected ? "Git tree inspected" : "Tree unavailable"}
+                  {data.inspection.treeInspected ? "Files inspected" : "Files unavailable"}
                 </span>
               </div>
 

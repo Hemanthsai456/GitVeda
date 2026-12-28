@@ -155,3 +155,101 @@ html:not(.dark) .text-rose-400 {
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #3f3f46;
 }
+
+/* Clean, vector-crisp PDF export for Overview report */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 12mm 18mm 12mm;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box !important;
+  }
+
+  html,
+  body {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  main {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 1mm !important;
+    overflow: visible !important;
+  }
+
+  .print-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #ffffff !important;
+    padding: 6px 2mm 0 2mm !important;
+  }
+
+  .bg-zinc-950,
+  .bg-zinc-950\/60,
+  .bg-zinc-950\/80,
+  .bg-zinc-950\/90,
+  .bg-zinc-900,
+  .bg-zinc-900\/40,
+  .bg-zinc-900\/50,
+  .bg-zinc-900\/55,
+  .bg-zinc-900\/60,
+  .bg-zinc-900\/70,
+  .bg-zinc-900\/80,
+  .bg-zinc-900\/90,
+  .bg-zinc-800\/70,
+  .bg-emerald-500\/10,
+  .bg-emerald-500\/5 {
+    background-color: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  .border-zinc-800,
+  .border-zinc-800\/70,
+  .border-zinc-800\/80,
+  .border-zinc-700,
+  .border-zinc-700\/80,
+  .border-emerald-500\/50,
+  .border-emerald-500\/40,
+  .border-emerald-500\/30 {
+    border-color: #cbd5e1 !important;
+  }
+
+  .text-white,
+  .text-zinc-100,
+  .text-zinc-200 {
+    color: #0f172a !important;
+  }
+
+  .text-zinc-300,
+  .text-zinc-400,
+  .text-zinc-500 {
+    color: #334155 !important;
+  }
+
+  .text-emerald-200,
+  .text-emerald-300,
+  .text-emerald-400 {
+    color: #047857 !important;
+  }
+
+  .rounded-2xl,
+  .rounded-xl {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

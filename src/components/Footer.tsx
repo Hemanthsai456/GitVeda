@@ -13,7 +13,7 @@ export function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="mt-16 border-t border-zinc-800/80 bg-zinc-950/60">
+    <footer className="mt-16 border-t border-zinc-800/80 bg-zinc-950/60 print:hidden">
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-12">
           {/* Brand & Mission */}

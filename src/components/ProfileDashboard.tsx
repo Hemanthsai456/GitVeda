@@ -17,6 +17,7 @@ import { RoadmapTab } from "@/components/RoadmapTab";
 import {
   ArrowLeft,
   Building2,
+  FileDown,
   GitFork,
   Globe,
   KeyRound,
@@ -134,6 +135,16 @@ export function ProfileDashboard({
     router.replace(profilePath(username, tab), { scroll: false });
   };
 
+  const handleExportPdf = () => {
+    if (!report) return;
+    const prevTitle = document.title;
+    document.title = `${report.github.profile.login}-github-report`;
+    window.print();
+    setTimeout(() => {
+      document.title = prevTitle;
+    }, 300);
+  };
+
   const handleDeepScanAll = async () => {
     const settings = loadClientSettings();
     if (!settings.githubToken.trim() || deepScanning) return;
@@ -145,6 +156,7 @@ export function ProfileDashboard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           input: username,
+          refresh: true,
           ...(settings.geminiApiKey ? { apiKey: settings.geminiApiKey } : {}),
           githubToken: settings.githubToken,
           includePrivateAggregate: settings.includePrivateAggregate,
@@ -178,6 +190,7 @@ export function ProfileDashboard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           input: username,
+          refresh: true,
           ...(settings.geminiApiKey ? { apiKey: settings.geminiApiKey } : {}),
           ...(settings.githubToken
             ? {
@@ -210,9 +223,9 @@ export function ProfileDashboard({
         onSelectTab={switchTab}
       />
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 print:max-w-none print:px-0 print:py-0">
         {/* Top Full-Width Account Search Bar + Run */}
-        <div className="mx-auto mb-4 max-w-5xl">
+        <div className="mx-auto mb-4 max-w-5xl print:hidden">
           <form
             onSubmit={handleSearchSubmit}
             className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
@@ -245,7 +258,7 @@ export function ProfileDashboard({
         </div>
 
         {/* Noticeable BYO-key hint directly under search bar */}
-        <div className="mx-auto mb-6 flex max-w-5xl items-center justify-center gap-2.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-center text-xs text-zinc-200">
+        <div className="mx-auto mb-6 flex max-w-5xl items-center justify-center gap-2.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-center text-xs text-zinc-200 print:hidden">
           <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
           <span>
             Want deeper scans, higher rate limits, or extra privacy? Add your own{" "}
@@ -279,9 +292,40 @@ export function ProfileDashboard({
           </div>
         ) : report ? (
           <div className="space-y-6">
+            {/* Overview-only top-right Export PDF button */}
+            {activeTab === "overview" && (
+              <>
+                <div className="mx-auto flex max-w-5xl items-center justify-end print:hidden">
+                  <button
+                    type="button"
+                    onClick={handleExportPdf}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900/80 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
+                  >
+                    <FileDown className="h-3.5 w-3.5" />
+                    Export PDF
+                  </button>
+                </div>
+
+                {/* Clean print-only report title bar */}
+                <div className="hidden border-b border-zinc-300 pb-2.5 print:flex print:items-end print:justify-between print:gap-4">
+                  <div className="min-w-0">
+                    <h1 className="text-base font-bold text-zinc-900">
+                      GitHub Analyzer Report: @{report.github.profile.login}
+                    </h1>
+                    <p className="text-[11px] text-zinc-600">
+                      https://github.com/{report.github.profile.login}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono text-[10px] text-zinc-600">
+                    {new Date(report.analyzedAt).toISOString().slice(0, 10)}
+                  </span>
+                </div>
+              </>
+            )}
+
             {/* Profile Identity Card + Total Score Beside Each Other */}
-            <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-12">
-              <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 text-center lg:col-span-6">
+            <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-12 print:max-w-none print:grid-cols-12 print:gap-4">
+              <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 text-center lg:col-span-6 print:col-span-5 print:p-4">
                 <div className="flex flex-col items-center">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -365,7 +409,7 @@ export function ProfileDashboard({
                 </div>
               </div>
 
-              <div className="lg:col-span-6">
+              <div className="lg:col-span-6 print:col-span-7">
                 <ScoreSummaryCard
                   gitScore={report.gitScore}
                   recruiterScore={report.recruiterScore}
@@ -394,6 +438,21 @@ export function ProfileDashboard({
             )}
             {activeTab === "brand" && <BrandStudioTab />}
             {activeTab === "roadmap" && <RoadmapTab />}
+
+            {/* Print-only creator footer */}
+            {activeTab === "overview" && (
+              <div className="print-footer hidden items-center justify-between border-t border-zinc-300 pt-2 text-[10px] text-zinc-600 print:flex">
+                <span>
+                  GitHub Analyzer · Built by{" "}
+                  <strong className="font-semibold text-zinc-900">
+                    Hemanth Sai Charagundla
+                  </strong>
+                </span>
+                <span className="font-mono">
+                  https://hemanth-sai.vercel.app
+                </span>
+              </div>
+            )}
           </div>
         ) : null}
       </main>
