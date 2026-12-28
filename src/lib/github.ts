@@ -11,7 +11,10 @@ import type {
   GitHubRepo,
   ProfileReadmeAnalysis,
   ReadmeDepth,
+  RepoAuditAI,
 } from "./types";
+import { computeRepoScore } from "./repo-score";
+import { runGeminiRepoAudit } from "./repo-audit-ai";
 import {
   isLikelyTutorialOrClone,
   rankFlagshipsDeterministic,
@@ -1088,7 +1091,13 @@ export async function inspectSingleRepo(
   username: string,
   repoName: string,
   options: FetchGitHubOptions = {},
-): Promise<{ repo: GitHubRepo; inspection: FlagshipRepoInspection; rateLimited: boolean }> {
+): Promise<{
+  repo: GitHubRepo;
+  inspection: FlagshipRepoInspection;
+  rateLimited: boolean;
+  aiAudit: RepoAuditAI | null;
+  auditSource: "gemini" | "deterministic";
+}> {
   const userToken = options.userToken?.trim() || "";
   const serverToken = process.env.GITHUB_TOKEN?.trim() || "";
   const useUserToken = userToken.length > 0;
@@ -1163,5 +1172,27 @@ export async function inspectSingleRepo(
     meta,
   );
 
-  return { repo, inspection, rateLimited };
+  let aiAudit: RepoAuditAI | null = null;
+  let auditSource: "gemini" | "deterministic" = "deterministic";
+  const geminiKey = options.geminiApiKey?.trim();
+
+  if (geminiKey) {
+    const baseScore = computeRepoScore(repo, inspection);
+    aiAudit = await runGeminiRepoAudit(repo, inspection, readmeClean, baseScore, geminiKey);
+    if (aiAudit) {
+      auditSource = "gemini";
+      inspection.meta = {
+        tier: inspection.meta?.tier ?? "primary",
+        source: "gemini",
+        projectType: aiAudit.projectType,
+        projectScale: aiAudit.projectScale,
+        valueSignal: aiAudit.valueSignal,
+        originality: aiAudit.originality,
+        whatItDoes: aiAudit.whatItDoes,
+        selectionScore: inspection.meta?.selectionScore,
+      };
+    }
+  }
+
+  return { repo, inspection, rateLimited, aiAudit, auditSource };
 }

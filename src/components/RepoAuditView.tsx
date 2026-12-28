@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { FlagshipRepoInspection, GitHubRepo } from "@/lib/types";
+import type { FlagshipRepoInspection, GitHubRepo, RepoAuditAI } from "@/lib/types";
 import { profilePath } from "@/lib/routes";
 import { computeRepoScore } from "@/lib/repo-score";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
@@ -35,6 +35,8 @@ interface RepoAuditPayload {
   repo: GitHubRepo;
   inspection: FlagshipRepoInspection;
   rateLimited: boolean;
+  aiAudit?: RepoAuditAI | null;
+  auditSource?: "gemini" | "deterministic";
   auditedAt: string;
 }
 
@@ -58,7 +60,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
     let cancelled = false;
     const run = async () => {
       const settings = loadClientSettings();
-      const cacheKey = `repo:${username.toLowerCase()}/${repoName.toLowerCase()}:${settings.githubToken ? "pat" : "pub"}`;
+      const cacheKey = `repo:${username.toLowerCase()}/${repoName.toLowerCase()}:${settings.githubToken ? "pat" : "pub"}:${settings.geminiApiKey ? "ai" : "srv"}`;
       const cached = getSessionCache<RepoAuditPayload>(cacheKey);
       if (cached) {
         setData(cached);
@@ -109,13 +111,27 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
     return computeRepoScore(data.repo, data.inspection);
   }, [data]);
 
+  const aiAdjustment = data?.aiAudit?.scoreAdjustment ?? 0;
+  const displayedScore = repoScore
+    ? Math.max(0, Math.min(100, repoScore.total + aiAdjustment))
+    : 0;
+  const displayedBand =
+    displayedScore >= 80
+      ? "Strong Repo Health"
+      : displayedScore >= 60
+        ? "Solid Foundation"
+        : displayedScore >= 40
+          ? "Developing"
+          : "Early / Minimal";
+  const isGeminiEnhanced = Boolean(data?.aiAudit && data.auditSource === "gemini");
+
   const handleSelectTab = (tab: NavTabId) => {
     router.push(profilePath(username, tab));
   };
 
   const circumference = 2 * Math.PI * 46;
   const ringOffset = repoScore
-    ? circumference - (repoScore.total / 100) * circumference
+    ? circumference - (displayedScore / 100) * circumference
     : circumference;
 
   return (
@@ -166,6 +182,16 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
                     <ShieldCheck className="h-3 w-3" />
                     Repository Audit
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                      isGeminiEnhanced
+                        ? "border-violet-500/35 bg-violet-500/10 text-violet-300"
+                        : "border-zinc-700 bg-zinc-800/70 text-zinc-300"
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {isGeminiEnhanced ? "Gemini Enhanced" : "Deterministic Fallback"}
                   </span>
                   {data.inspection.meta && (
                     <>
@@ -284,17 +310,28 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
                     <span className="font-mono text-3xl font-bold text-white tabular-nums">
-                      {repoScore.total}
+                      {displayedScore}
                     </span>
                     <span className="font-mono text-[11px] text-zinc-500">/100</span>
                   </div>
                 </div>
-                <h2 className="mt-2 text-base font-bold text-white">{repoScore.band}</h2>
+                <h2 className="mt-2 text-base font-bold text-white">{displayedBand}</h2>
                 <span className="mt-1 rounded-full border border-zinc-700 bg-zinc-800/70 px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
                   {repoScore.profileUsed === "data-ml"
                     ? "Data / ML Weighting"
                     : "Software Weighting"}
                 </span>
+                {isGeminiEnhanced && aiAdjustment !== 0 && (
+                  <p className="mt-2 rounded-lg border border-violet-500/25 bg-violet-500/10 px-2.5 py-1 font-mono text-[10px] text-violet-200">
+                    Base {repoScore.total}{" "}
+                    {aiAdjustment > 0 ? `+${aiAdjustment}` : aiAdjustment} AI = {displayedScore}/100
+                  </p>
+                )}
+                {isGeminiEnhanced && data.aiAudit?.scoreAdjustmentReason && aiAdjustment !== 0 && (
+                  <p className="mt-1 max-w-xs text-[10px] leading-snug text-zinc-400">
+                    {data.aiAudit.scoreAdjustmentReason}
+                  </p>
+                )}
                 <p className="mt-2.5 max-w-xs text-[11px] leading-relaxed text-zinc-400">
                   {repoScore.summary}
                 </p>
@@ -346,15 +383,79 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
               ))}
             </div>
 
+            {/* AI Repository Critique (Gemini Enhanced) or calm fallback note */}
+            {isGeminiEnhanced && data.aiAudit ? (
+              <div className="rounded-2xl border border-violet-500/25 bg-violet-500/5 p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-300">
+                    <Sparkles className="h-4 w-4" />
+                    AI Repository Critique
+                  </div>
+                  <span className="font-mono text-[10px] text-zinc-400">
+                    AI-modeled from README &amp; inspection facts
+                  </span>
+                </div>
+                <p className="mt-3 text-sm leading-relaxed text-zinc-200">
+                  {data.aiAudit.executiveVerdict}
+                </p>
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                      Observed Strengths
+                    </div>
+                    <ul className="mt-2.5 space-y-2">
+                      {data.aiAudit.strengths.map((s) => (
+                        <li key={s} className="flex items-start gap-2 text-xs text-zinc-200">
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          <span>{s}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-4">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+                      Key Gaps to Address
+                    </div>
+                    <ul className="mt-2.5 space-y-2">
+                      {data.aiAudit.gaps.map((g) => (
+                        <li key={g} className="flex items-start gap-2 text-xs text-zinc-200">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                          <span>{g}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 px-5 py-3.5 text-xs text-zinc-400">
+                Running in deterministic audit mode. AI narrative critique is unavailable right now -{" "}
+                <span className="font-medium text-emerald-300">
+                  try again later or add your own Gemini API key in Settings
+                </span>{" "}
+                for AI-enhanced repo critique and tailored improvement steps.
+              </div>
+            )}
+
             {/* Beginner-Friendly "How to Raise This Score" */}
-            {repoScore.topActions.length > 0 && (
+            {((data.aiAudit?.actionPlan?.length ?? 0) > 0 || repoScore.topActions.length > 0) && (
               <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-6">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                  <Sparkles className="h-4 w-4" />
-                  How to Raise This Score
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                    <Sparkles className="h-4 w-4" />
+                    How to Raise This Score
+                  </div>
+                  {isGeminiEnhanced && (data.aiAudit?.actionPlan?.length ?? 0) > 0 && (
+                    <span className="font-mono text-[10px] text-violet-300">
+                      Tailored by Gemini
+                    </span>
+                  )}
                 </div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {repoScore.topActions.map((action) => (
+                  {(isGeminiEnhanced && (data.aiAudit?.actionPlan?.length ?? 0) > 0
+                    ? data.aiAudit!.actionPlan
+                    : repoScore.topActions
+                  ).map((action) => (
                     <div
                       key={action.label}
                       className="flex items-start justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-3.5"

@@ -285,6 +285,25 @@ export interface AIAnalysis {
   }[];
 }
 
+export interface RepoAuditAI {
+  projectType: ProjectDomainType;
+  projectScale: FlagshipMeta["projectScale"];
+  valueSignal: FlagshipMeta["valueSignal"];
+  originality: FlagshipMeta["originality"];
+  whatItDoes: string;
+  executiveVerdict: string;
+  strengths: string[];
+  gaps: string[];
+  actionPlan: {
+    label: string;
+    impactPts: number;
+    reason: string;
+  }[];
+  /** Small bounded qualitative adjustment (-5..+5) based on README & problem clarity */
+  scoreAdjustment: number;
+  scoreAdjustmentReason: string;
+}
+
 export interface FullReport {
   github: GitHubData;
   gitScore: GitScoreResult;
