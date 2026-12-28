@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import type { FlagshipRepoInspection, FullReport } from "@/lib/types";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   FileCheck2,
   FileX2,
@@ -15,6 +17,7 @@ import {
   ShieldCheck,
   Star,
   Workflow,
+  XCircle,
 } from "lucide-react";
 
 interface RepositoriesTabProps {
@@ -38,6 +41,8 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
   const [filter, setFilter] = useState("");
   const [mode, setMode] = useState<RepoFilterMode>("all");
   const [sortBy, setSortBy] = useState<RepoSortMode>("flagship");
+  const [domainFilter, setDomainFilter] = useState<string>("all");
+  const [expandedRepo, setExpandedRepo] = useState<string | null>(null);
 
   const flagships = useMemo(
     () => github.flagshipInspections ?? [],
@@ -83,13 +88,27 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
   const ciPassingCount = flagships.filter((f) => f.ciPassing === true).length;
   const untouchedForksCount = Math.max(0, github.forkCount - contributingForks.length);
 
+  const availableDomains = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of flagships) {
+      if (f.meta?.projectType) set.add(f.meta.projectType);
+    }
+    for (const s of secondaryFlagships) {
+      if (s.meta?.projectType) set.add(s.meta.projectType);
+    }
+    return Array.from(set).sort();
+  }, [flagships, secondaryFlagships]);
+
   const displayedRepos = useMemo(() => {
     const q = filter.trim().toLowerCase();
     const filtered = github.repos.filter((r) => {
       const insp = inspectionMap.get(r.full_name);
-      if (mode === "flagship" && !insp && !secondaryMap.has(r.full_name)) return false;
+      const sec = secondaryMap.get(r.full_name)?.item;
+      const meta = insp?.meta ?? sec?.meta;
+      if (mode === "flagship" && !insp && !sec) return false;
       if (mode === "hygiene" && !(insp && (insp.hasTests || insp.hasCI))) return false;
       if (mode === "no-readme" && r.has_readme) return false;
+      if (domainFilter !== "all" && meta?.projectType !== domainFilter) return false;
 
       if (!q) return true;
       return (
@@ -118,7 +137,7 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
       if (sortBy === "size") return b.size - a.size;
       return new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime();
     });
-  }, [github.repos, inspectionMap, flagshipRankMap, secondaryMap, filter, mode, sortBy]);
+  }, [github.repos, inspectionMap, flagshipRankMap, secondaryMap, filter, mode, domainFilter, sortBy]);
 
   return (
     <div className="space-y-6">
@@ -294,6 +313,22 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
               />
             </div>
 
+            {availableDomains.length > 0 && (
+              <select
+                value={domainFilter}
+                onChange={(e) => setDomainFilter(e.target.value)}
+                aria-label="Filter by project domain"
+                className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="all">Domain: All</option>
+                {availableDomains.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as RepoSortMode)}
@@ -344,6 +379,7 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
               onClick={() => {
                 setFilter("");
                 setMode("all");
+                setDomainFilter("all");
               }}
               className="mt-3 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white"
             >
@@ -501,16 +537,153 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
                       </span>
                     </div>
 
-                    {repo.has_readme ? (
-                      <span className="inline-flex items-center gap-1 text-emerald-400">
-                        <FileCheck2 className="h-3.5 w-3.5" /> README
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-rose-400">
-                        <FileX2 className="h-3.5 w-3.5" /> No README
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2.5">
+                      {insp && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedRepo((prev) =>
+                              prev === repo.full_name ? null : repo.full_name,
+                            )
+                          }
+                          aria-expanded={expandedRepo === repo.full_name}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                        >
+                          {expandedRepo === repo.full_name ? (
+                            <>
+                              Hide Audit <ChevronUp className="h-3.5 w-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              View Audit <ChevronDown className="h-3.5 w-3.5" />
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {repo.has_readme ? (
+                        <span className="inline-flex items-center gap-1 text-emerald-400">
+                          <FileCheck2 className="h-3.5 w-3.5" /> README
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-rose-400">
+                          <FileX2 className="h-3.5 w-3.5" /> No README
+                        </span>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Expandable Flagship Audit Checklist (Flagship only - not Near Flagship) */}
+                  {insp && expandedRepo === repo.full_name && (
+                    <div className="mt-4 space-y-3 rounded-xl border border-emerald-500/25 bg-zinc-950/70 p-4 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2">
+                        <span className="font-semibold text-white">
+                          Flagship Audit Checklist
+                        </span>
+                        <span className="font-mono text-[10px] text-zinc-400">
+                          {insp.activeCommitDays} active days · {insp.lifespanDays}d span · {insp.commitSampleSize} sampled commits
+                        </span>
+                      </div>
+
+                      {insp.meta && (
+                        <div className="flex flex-wrap gap-1.5 text-[10px]">
+                          <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-indigo-300">
+                            {insp.meta.valueSignal}
+                          </span>
+                          <span className="rounded-md border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-zinc-300">
+                            {insp.meta.originality}
+                          </span>
+                          <span className="rounded-md border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 font-mono text-zinc-400">
+                            Ranked via: {insp.meta.source === "gemini" ? "Gemini + Rules" : "Deterministic"}
+                          </span>
+                        </div>
+                      )}
+
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                          Engineering Hygiene
+                        </span>
+                        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                          {[
+                            { label: "Automated Tests", ok: insp.hasTests },
+                            { label: "Test Script", ok: insp.hasTestScript },
+                            { label: "CI Workflow", ok: insp.hasCI },
+                            { label: "CI Passing", ok: insp.ciPassing === true },
+                            { label: "SHA-pinned Actions", ok: insp.hasShaPinnedActions },
+                            { label: "Linter / Formatter", ok: insp.hasLinterOrFormatter },
+                            { label: "Security / Dependabot", ok: insp.hasSecurityOrDependabot },
+                            { label: "CODEOWNERS / Contrib", ok: insp.hasCodeownersOrContributing },
+                            { label: "Lockfile", ok: insp.hasLockfile },
+                            { label: "Docker", ok: insp.hasDocker },
+                            { label: "Releases", ok: insp.hasReleases },
+                            { label: "OSI License", ok: insp.hasOsiLicense },
+                          ].map((item) => (
+                            <div
+                              key={item.label}
+                              className={`flex items-center gap-1.5 text-[11px] ${
+                                item.ok ? "text-emerald-300" : "text-zinc-500"
+                              }`}
+                            >
+                              {item.ok ? (
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                              ) : (
+                                <XCircle className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
+                              )}
+                              <span>{item.label}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                          README Depth ({Math.round(insp.readmeDepth.scoreRatio * 100)}%)
+                        </span>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {[
+                            { label: "Overview", ok: insp.readmeDepth.hasOverview },
+                            { label: "Setup", ok: insp.readmeDepth.hasSetup },
+                            { label: "Env / Config", ok: insp.readmeDepth.hasEnvOrConfig },
+                            { label: "Usage / API", ok: insp.readmeDepth.hasUsageOrApi },
+                            { label: "Demo / Visuals", ok: insp.readmeDepth.hasDemoOrVisuals },
+                          ].map((doc) => (
+                            <span
+                              key={doc.label}
+                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] ${
+                                doc.ok
+                                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                                  : "border-zinc-800 bg-zinc-900/60 text-zinc-500"
+                              }`}
+                            >
+                              {doc.label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      {insp.architectureLayers.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                          <span className="font-semibold uppercase tracking-wider text-zinc-500">
+                            Layers:
+                          </span>
+                          {insp.architectureLayers.map((layer) => (
+                            <span
+                              key={layer}
+                              className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-sky-300"
+                            >
+                              {layer}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {insp.aiTraces.length > 0 && (
+                        <p className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-[10px] text-zinc-400">
+                          AI-assisted workflow signals detected (context only, not penalized):{" "}
+                          {insp.aiTraces.join(", ")}.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
