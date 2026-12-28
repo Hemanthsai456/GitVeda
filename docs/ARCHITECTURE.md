@@ -68,5 +68,6 @@ User Input (username / github.com URL)
 - **`ProfileDashboard.tsx`**: Full-width account search bar, Settings BYO-key banner, identity card, and tab host.
 - **`ScoreRing.tsx`**: `0-1000` ring, click-triggered `Info` (`i`) Score Band Guide popover (with research disclaimer & click-outside/`Escape` close), and 4 interactive pillar cards with proof links.
 - **`OverviewTab.tsx`**: AI-modeled recruiter brief (with explicit disclaimer) or deterministic fallback cards + top Flagship Repository card.
-- **`RepositoriesTab.tsx`**: Hygiene summary strip, active contributing forks, `Flagship` / `Near Flagship` badges, domain/scale/hygiene pills, filter pills, and ranked sorting.
+- **`RepositoriesTab.tsx`**: Hygiene summary strip, borderless Flagship Hygiene Summary list (clickable missing-repo links), active contributing forks, `Flagship` / `Near Flagship` / `Gemini Pick` badges, domain/scale/hygiene pills, `Hide Archived` filter, `Sort: Health Score`, Markdown/CSV exports (`src/lib/repo-export.ts`), user-token `Deep Scan All Repos`, and `Refresh` button.
+- **`RepoAuditView.tsx`**: Full-screen `/u/[username]/repos/[repo]` audit page with independent `0-100` Repo Health Score (`src/lib/repo-score.ts`), optional Gemini critique & bounded `±5` context (`src/lib/repo-audit-ai.ts`), hygiene checklist, README depth, and architecture layers.
 - **`Footer.tsx`**: Project summary, signal weights snapshot, creator links, and feedback CTA.

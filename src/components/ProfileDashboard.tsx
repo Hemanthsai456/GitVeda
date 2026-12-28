@@ -45,6 +45,7 @@ export function ProfileDashboard({
   const [searchQuery, setSearchQuery] = useState(username);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [deepScanning, setDeepScanning] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     setSearchQuery(username);
@@ -162,6 +163,42 @@ export function ProfileDashboard({
       setError("Network error during deep scan.");
     } finally {
       setDeepScanning(false);
+    }
+  };
+
+  const handleRefreshAnalysis = async () => {
+    if (refreshing || loading) return;
+    setRefreshing(true);
+    setError(null);
+    clearAllSessionCache();
+    try {
+      const settings = loadClientSettings();
+      const res = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          input: username,
+          ...(settings.geminiApiKey ? { apiKey: settings.geminiApiKey } : {}),
+          ...(settings.githubToken
+            ? {
+                githubToken: settings.githubToken,
+                includePrivateAggregate: settings.includePrivateAggregate,
+              }
+            : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to refresh analysis.");
+        return;
+      }
+      const cacheKey = `profile:${username.toLowerCase()}:${settings.githubToken ? "pat" : "pub"}:${settings.includePrivateAggregate ? "priv" : "nopr"}:${settings.geminiApiKey ? "ai" : "noai"}`;
+      setSessionCache(cacheKey, data as FullReport);
+      setReport(data as FullReport);
+    } catch {
+      setError("Network error while refreshing analysis.");
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -351,6 +388,8 @@ export function ProfileDashboard({
                 report={report}
                 onRequestDeepScan={handleDeepScanAll}
                 deepScanning={deepScanning}
+                onRefreshAnalysis={handleRefreshAnalysis}
+                refreshing={refreshing}
               />
             )}
             {activeTab === "brand" && <BrandStudioTab />}

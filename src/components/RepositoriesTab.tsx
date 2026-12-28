@@ -5,10 +5,14 @@ import Link from "next/link";
 import type { FlagshipRepoInspection, FullReport } from "@/lib/types";
 import { repoAuditPath } from "@/lib/routes";
 import { computeRepoScore } from "@/lib/repo-score";
+import { buildRepositoriesCsv, buildRepositoriesMarkdown } from "@/lib/repo-export";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
+  Copy,
+  Download,
   ExternalLink,
   FileCheck2,
   FileX2,
@@ -17,6 +21,7 @@ import {
   Globe,
   Layers,
   Loader2,
+  RefreshCw,
   Search,
   ShieldCheck,
   Sparkles,
@@ -28,10 +33,12 @@ interface RepositoriesTabProps {
   report: FullReport;
   onRequestDeepScan?: () => void;
   deepScanning?: boolean;
+  onRefreshAnalysis?: () => void;
+  refreshing?: boolean;
 }
 
 type RepoFilterMode = "all" | "flagship" | "hygiene" | "no-readme";
-type RepoSortMode = "flagship" | "updated" | "stars" | "size";
+type RepoSortMode = "flagship" | "health" | "updated" | "stars" | "size";
 
 const LANG_COLORS = [
   "bg-emerald-400",
@@ -46,12 +53,16 @@ export function RepositoriesTab({
   report,
   onRequestDeepScan,
   deepScanning = false,
+  onRefreshAnalysis,
+  refreshing = false,
 }: RepositoriesTabProps) {
   const { github, ai } = report;
   const [filter, setFilter] = useState("");
   const [mode, setMode] = useState<RepoFilterMode>("all");
   const [sortBy, setSortBy] = useState<RepoSortMode>("flagship");
   const [domainFilter, setDomainFilter] = useState<string>("all");
+  const [hideArchived, setHideArchived] = useState(false);
+  const [copiedMd, setCopiedMd] = useState(false);
   const [hasUserKey, setHasUserKey] = useState(false);
   const [hasUserGitHubToken, setHasUserGitHubToken] = useState(false);
 
@@ -115,11 +126,66 @@ export function RepositoriesTab({
   const maxWeekCommits = Math.max(1, ...github.commitActivity.map((w) => w.commits));
 
   const readmeCount = github.repos.filter((r) => r.has_readme).length;
+  const archivedCount = github.repos.filter((r) => r.archived).length;
   const inspectedTrees = flagships.filter((f) => f.treeInspected);
   const withTestsCount = inspectedTrees.filter((f) => f.hasTests).length;
   const withCICount = inspectedTrees.filter((f) => f.hasCI).length;
   const ciPassingCount = flagships.filter((f) => f.ciPassing === true).length;
   const untouchedForksCount = Math.max(0, github.forkCount - contributingForks.length);
+
+  const healthScoreMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of github.repos) {
+      const insp = allInspectionMap.get(r.full_name);
+      if (insp) map.set(r.full_name, computeRepoScore(r, insp).total);
+    }
+    return map;
+  }, [github.repos, allInspectionMap]);
+
+  const hygieneMatrix = useMemo(() => {
+    if (inspectedTrees.length === 0) return [];
+    const checks: Array<{ key: string; label: string; ok: (r: FlagshipRepoInspection) => boolean }> = [
+      { key: "tests", label: "Automated Tests", ok: (r) => r.hasTests },
+      { key: "ci", label: "CI Workflow", ok: (r) => r.hasCI },
+      { key: "repro", label: "Lockfile / Docker", ok: (r) => r.hasLockfile || r.hasDocker },
+      { key: "lint", label: "Linter / Formatter", ok: (r) => r.hasLinterOrFormatter },
+      { key: "sec", label: "Security / Dependabot", ok: (r) => r.hasSecurityOrDependabot },
+      { key: "license", label: "OSI License", ok: (r) => r.hasOsiLicense },
+    ];
+    return checks.map((c) => ({
+      key: c.key,
+      label: c.label,
+      present: inspectedTrees.filter(c.ok).length,
+      total: inspectedTrees.length,
+      missing: inspectedTrees.filter((r) => !c.ok(r)),
+    }));
+  }, [inspectedTrees]);
+
+  const handleCopyMarkdown = async () => {
+    try {
+      await navigator.clipboard.writeText(buildRepositoriesMarkdown(report, computeRepoScore));
+      setCopiedMd(true);
+      setTimeout(() => setCopiedMd(false), 2000);
+    } catch {
+      // Clipboard unavailable in some browsers
+    }
+  };
+
+  const handleDownload = (format: "md" | "csv") => {
+    const content =
+      format === "md"
+        ? buildRepositoriesMarkdown(report, computeRepoScore)
+        : buildRepositoriesCsv(report, computeRepoScore);
+    const blob = new Blob([content], {
+      type: format === "md" ? "text/markdown;charset=utf-8" : "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${github.profile.login}-repo-audit.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const availableDomains = useMemo(() => {
     const set = new Set<string>();
@@ -142,6 +208,7 @@ export function RepositoriesTab({
       const anyInsp = allInspectionMap.get(r.full_name);
       if (mode === "hygiene" && !(anyInsp && (anyInsp.hasTests || anyInsp.hasCI))) return false;
       if (mode === "no-readme" && r.has_readme) return false;
+      if (hideArchived && r.archived) return false;
       if (domainFilter !== "all" && meta?.projectType !== domainFilter) return false;
 
       if (!q) return true;
@@ -167,11 +234,19 @@ export function RepositoriesTab({
         }
         return new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime();
       }
+      if (sortBy === "health") {
+        const ah = healthScoreMap.get(a.full_name);
+        const bh = healthScoreMap.get(b.full_name);
+        if (ah !== undefined || bh !== undefined) {
+          return (bh ?? -1) - (ah ?? -1);
+        }
+        return new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime();
+      }
       if (sortBy === "stars") return b.stargazers_count - a.stargazers_count;
       if (sortBy === "size") return b.size - a.size;
       return new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime();
     });
-  }, [github.repos, inspectionMap, allInspectionMap, flagshipRankMap, secondaryMap, filter, mode, domainFilter, sortBy]);
+  }, [github.repos, inspectionMap, allInspectionMap, healthScoreMap, flagshipRankMap, secondaryMap, filter, mode, hideArchived, domainFilter, sortBy]);
 
   return (
     <div className="space-y-6">
@@ -323,20 +398,145 @@ export function RepositoriesTab({
         </div>
       )}
 
+      {/* Portfolio Hygiene Quick-Win Matrix */}
+      {hygieneMatrix.length > 0 && (
+        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Flagship Hygiene Summary
+              </h3>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Missing checks across {inspectedTrees.length} inspected flagship{inspectedTrees.length === 1 ? "" : "s"} - click a repository name to audit.
+              </p>
+            </div>
+          </div>
+
+          <ul className="divide-y divide-zinc-800/70">
+            {hygieneMatrix.map((row) => {
+              const allGood = row.missing.length === 0;
+              return (
+                <li
+                  key={row.key}
+                  className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-baseline sm:gap-4"
+                >
+                  <div className="flex shrink-0 items-center gap-2.5 sm:w-52">
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        allGood ? "bg-emerald-400" : "bg-amber-400"
+                      }`}
+                    />
+                    <span className="text-xs font-medium text-zinc-200">
+                      {row.label}
+                    </span>
+                  </div>
+
+                  <span
+                    className={`shrink-0 font-mono text-xs font-semibold tabular-nums sm:w-10 ${
+                      allGood ? "text-emerald-400" : "text-zinc-300"
+                    }`}
+                  >
+                    {row.present}/{row.total}
+                  </span>
+
+                  <div className="min-w-0 flex-1 text-xs leading-relaxed">
+                    {allGood ? (
+                      <span className="text-emerald-400">
+                        All inspected flagships pass
+                      </span>
+                    ) : (
+                      <span className="text-zinc-400">
+                        {row.missing.map((m, idx) => (
+                          <span key={m.full_name}>
+                            {idx > 0 && (
+                              <span className="mx-1.5 text-zinc-600">·</span>
+                            )}
+                            <Link
+                              href={repoAuditPath(github.profile.login, m.name)}
+                              className="font-mono text-[11px] text-zinc-300 underline decoration-zinc-700 underline-offset-2 transition-colors hover:text-emerald-300 hover:decoration-emerald-400"
+                            >
+                              {m.name}
+                            </Link>
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       {/* Repository Audit Cards */}
       <div>
         <div className="mb-4 space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold text-white">
-              Repositories ({displayedRepos.length} of {github.repos.length})
-            </h3>
-            <p className="text-xs text-zinc-400">
-              {readmeCount}/{github.repos.length} original repositories have a README.md
-              {untouchedForksCount > 0 ? ` (${untouchedForksCount} untouched forks excluded)` : ""}
-            </p>
-            <p className="mt-0.5 text-[11px] text-zinc-500">
-              Flagship Rank (#1-#6) reflects project relevance &amp; scope; Health Score (/100) reflects tests, CI, docs &amp; standards.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Repositories ({displayedRepos.length} of {github.repos.length})
+              </h3>
+              <p className="text-xs text-zinc-400">
+                {readmeCount}/{github.repos.length} original repositories have a README.md
+                {untouchedForksCount > 0 ? ` (${untouchedForksCount} untouched forks excluded)` : ""}
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">
+                Flagship Rank (#1-#6) reflects project relevance &amp; scope; Health Score (/100) reflects tests, CI, docs &amp; standards.
+              </p>
+            </div>
+
+            {/* Clean Export & Refresh Controls */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleCopyMarkdown}
+                title="Copy human- & AI-agent-friendly Markdown audit report"
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:text-white"
+              >
+                {copiedMd ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    Copied MD
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy MD
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownload("csv")}
+                title="Download structured CSV spreadsheet"
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:text-white"
+              >
+                <Download className="h-3.5 w-3.5" />
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownload("md")}
+                title="Download Markdown audit report"
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:text-white"
+              >
+                <Download className="h-3.5 w-3.5" />
+                MD
+              </button>
+              {onRefreshAnalysis && (
+                <button
+                  type="button"
+                  onClick={onRefreshAnalysis}
+                  disabled={refreshing}
+                  title="Clear session cache and re-fetch fresh data from GitHub"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:border-emerald-500/40 hover:text-emerald-300 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+                  Refresh
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
@@ -373,6 +573,7 @@ export function RepositoriesTab({
               className="shrink-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 focus:border-emerald-500 focus:outline-none"
             >
               <option value="flagship">Sort: Flagship first</option>
+              <option value="health">Sort: Health Score</option>
               <option value="updated">Sort: Recently updated</option>
               <option value="stars">Sort: Stars</option>
               <option value="size">Sort: Size</option>
@@ -407,6 +608,21 @@ export function RepositoriesTab({
                 </button>
               );
             })}
+            {archivedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setHideArchived((v) => !v)}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  hideArchived
+                    ? "border border-amber-500/40 bg-amber-500/15 text-amber-300"
+                    : "border border-zinc-800 bg-zinc-900/70 text-zinc-300 hover:border-zinc-700 hover:text-white"
+                }`}
+              >
+                {hideArchived
+                  ? `Active Only (${github.repos.length - archivedCount})`
+                  : `Hide Archived (${archivedCount})`}
+              </button>
+            )}
           </div>
 
           {github.deepScanComplete ? (
@@ -469,6 +685,8 @@ export function RepositoriesTab({
                 month: "short",
                 year: "numeric",
               });
+              const isStale =
+                Date.now() - new Date(repo.pushed_at).getTime() > 365 * 24 * 60 * 60 * 1000;
 
               return (
                 <div
@@ -519,6 +737,15 @@ export function RepositoriesTab({
                             Health {repoHealth.total}/100
                           </span>
                         )}
+                        {repo.archived ? (
+                          <span className="inline-flex shrink-0 items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-amber-300">
+                            Archived
+                          </span>
+                        ) : isStale ? (
+                          <span className="inline-flex shrink-0 items-center rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-400">
+                            Inactive 1y+
+                          </span>
+                        ) : null}
                       </div>
 
                       {rating ? (

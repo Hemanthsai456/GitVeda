@@ -59,7 +59,7 @@ Open [http://localhost:3000](http://localhost:3000) and enter any GitHub usernam
 
 ```bash
 npx tsc --noEmit
-node --test tests/recruiter-score.test.mts tests/flagship-and-routes.test.mts tests/repo-score.test.mts tests/repo-audit-ai.test.mts
+node --test tests/recruiter-score.test.mts tests/flagship-and-routes.test.mts tests/repo-score.test.mts tests/repo-audit-ai.test.mts tests/repo-export.test.mts
 npm run lint
 npm run build
 ```
@@ -83,11 +83,13 @@ npm run build
 │   ├── app/
 │   │   ├── api/
 │   │   │   ├── analyze/route.ts       # POST: GitHub fetch + RSI + optional Gemini brief
-│   │   │   └── ideas/route.ts         # POST: AI portfolio project idea generator
+│   │   │   ├── ideas/route.ts         # POST: AI portfolio project idea generator
+│   │   │   └── repo-audit/route.ts    # POST: Single-repo inspection + optional Gemini audit
 │   │   ├── dashboard/page.tsx         # Safe redirect from legacy /dashboard?user=...
 │   │   ├── u/[username]/
 │   │   │   ├── page.tsx               # Canonical /u/{username} overview route
-│   │   │   └── [tab]/page.tsx         # Validated /u/{username}/{tab} route
+│   │   │   ├── [tab]/page.tsx         # Validated /u/{username}/{tab} route
+│   │   │   └── repos/[repo]/page.tsx  # Full-screen single-repo audit route
 │   │   ├── globals.css                # Tailwind v4 + Light/Dark theme rules
 │   │   ├── layout.tsx                 # Root layout, theme init script, Footer
 │   │   ├── not-found.tsx              # Custom 404 page
@@ -98,7 +100,8 @@ npm run build
 │   │   ├── Navbar.tsx                 # Fixed top navbar with tabs, theme & settings
 │   │   ├── OverviewTab.tsx            # AI-modeled brief & deterministic fallback cards
 │   │   ├── ProfileDashboard.tsx       # Shared dashboard client shell
-│   │   ├── RepositoriesTab.tsx        # Flagship/near-flagship audit, hygiene, filters
+│   │   ├── RepoAuditView.tsx          # Full-screen single-repo audit & AI critique
+│   │   ├── RepositoriesTab.tsx        # Flagship/near-flagship audit, hygiene summary, export, filters
 │   │   ├── RoadmapTab.tsx             # Roadmap tab (in development)
 │   │   ├── ScoreRing.tsx              # 1000-pt ring, 4 pillars & Info score guide
 │   │   ├── SettingsModal.tsx          # BYO GitHub PAT & Gemini key modal
@@ -109,12 +112,19 @@ npm run build
 │       ├── gemini.ts                  # Gemini 3.5 Flash Lite client with retry backoff
 │       ├── git-score.ts               # Deterministic 1000-pt RSI & flagship fallback
 │       ├── github.ts                  # GitHub REST/GraphQL ingestion & privacy guards
-│       ├── routes.ts                  # Username/tab validators & profilePath helper
+│       ├── repo-audit-ai.ts           # Gemini-enhanced single-repo audit (nullable fallback)
+│       ├── repo-export.ts             # Human & AI-agent-friendly Markdown/CSV exporters
+│       ├── repo-score.ts              # Independent 0-100 Repo Health Score engine
+│       ├── routes.ts                  # Username/tab/repo validators & path helpers
+│       ├── session-cache.ts           # Two-tier memory + sessionStorage cache (15m TTL)
 │       ├── types.ts                   # Shared TypeScript interfaces
 │       └── utils.ts                   # Utility helpers
 ├── tests/
 │   ├── flagship-and-routes.test.mts   # Flagship domain & route validation tests
-│   └── recruiter-score.test.mts       # Deterministic scoring engine tests
+│   ├── recruiter-score.test.mts       # Deterministic scoring engine tests
+│   ├── repo-audit-ai.test.mts         # Gemini repo audit safe fallback tests
+│   ├── repo-export.test.mts           # Markdown/CSV export tests
+│   └── repo-score.test.mts            # Independent Repo Health Score tests
 ├── docs/                              # Project documentation
 ├── eslint.config.mjs                  # ESLint 9 flat config
 ├── next.config.ts                     # Image config & HTTP security headers

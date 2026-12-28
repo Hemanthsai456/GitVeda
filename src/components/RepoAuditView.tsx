@@ -183,16 +183,6 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
                     <ShieldCheck className="h-3 w-3" />
                     Repository Audit
                   </span>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-                      isGeminiEnhanced
-                        ? "border-violet-500/35 bg-violet-500/10 text-violet-300"
-                        : "border-zinc-700 bg-zinc-800/70 text-zinc-300"
-                    }`}
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    {isGeminiEnhanced ? "Gemini Enhanced" : "Deterministic Fallback"}
-                  </span>
                   {data.inspection.meta && (
                     <>
                       <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-medium text-indigo-300">
@@ -317,9 +307,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
                 </div>
                 <h2 className="mt-2 text-base font-bold text-white">{displayedBand}</h2>
                 <span className="mt-1 rounded-full border border-zinc-700 bg-zinc-800/70 px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                  {repoScore.profileUsed === "data-ml"
-                    ? "Data / ML Weighting"
-                    : "Software Weighting"}
+                  {repoScore.profileUsed === "data-ml" ? "Data / ML" : "Software"}
                 </span>
                 {isGeminiEnhanced && aiAdjustment !== 0 && (
                   <p className="mt-2 rounded-lg border border-violet-500/25 bg-violet-500/10 px-2.5 py-1 font-mono text-[10px] text-violet-200">
