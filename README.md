@@ -1,6 +1,6 @@
-# GitHub Analyzer - GitHub Profile Intelligence & Recruiter Audit
+# GitVeda - GitHub Profile Intelligence & Recruiter Audit
 
-GitHub Analyzer is a Next.js 15 web application that analyzes any public GitHub profile to produce a **1000-point deterministic Recruiter-Signal Index**, domain-fair **Flagship & Near-Flagship repository ranking**, an **evidence-linked craft & collaboration audit**, and an **optional AI-modeled recruiter summary** (via Google Gemini 3.5 Flash Lite).
+GitVeda is a Next.js 15 web application that analyzes any public GitHub profile to produce a **1000-point deterministic Recruiter-Signal Index**, domain-fair **Flagship & Near-Flagship repository ranking**, an **evidence-linked craft & collaboration audit**, and an **optional AI-modeled recruiter summary** (via Google Gemini 3.5 Flash Lite).
 
 ---
 

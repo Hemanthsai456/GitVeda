@@ -18,7 +18,9 @@ import {
   Compass,
   FolderGit2,
   GitBranch,
+  Github,
   Loader2,
+  LogOut,
   PenTool,
   Search,
   Settings,
@@ -61,6 +63,34 @@ export function Navbar({
   const [githubToken, setGithubToken] = useState("");
   const [includePrivate, setIncludePrivate] = useState(false);
   const [savedTokenActive, setSavedTokenActive] = useState(false);
+  const [authUser, setAuthUser] = useState<{
+    login: string;
+    avatarUrl: string;
+  } | null>(null);
+  const [authConfigured, setAuthConfigured] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/session")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setAuthUser(data.user ?? null);
+        setAuthConfigured(Boolean(data.authConfigured));
+      })
+      .catch(() => {
+        // ignore session fetch failures
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setAuthUser(null);
+    window.location.reload();
+  };
 
   const hasTabs = typeof activeTab === "string" && typeof onSelectTab === "function";
 
@@ -146,7 +176,7 @@ export function Navbar({
               <GitBranch className="h-4 w-4" />
             </div>
             <span className="whitespace-nowrap text-sm font-bold tracking-tight text-white">
-              GitHub Analyzer
+              GitVeda
             </span>
           </Link>
 
@@ -187,6 +217,36 @@ export function Navbar({
             )}
 
             <ThemeToggle />
+
+            {authUser ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                title={`Signed in as @${authUser.login} (click to sign out)`}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 px-2 py-1 text-xs font-medium text-zinc-200 transition-colors hover:border-rose-500/40 hover:text-rose-300"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={authUser.avatarUrl}
+                  alt={authUser.login}
+                  className="h-5 w-5 rounded-full object-cover"
+                />
+                <span className="hidden max-w-[90px] truncate sm:inline">
+                  @{authUser.login}
+                </span>
+                <LogOut className="h-3 w-3 text-zinc-400" />
+              </button>
+            ) : authConfigured ? (
+              <a
+                href={`/api/auth/github?returnTo=${encodeURIComponent(
+                  typeof window !== "undefined" ? window.location.pathname : "/",
+                )}`}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
+              >
+                <Github className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Sign in</span>
+              </a>
+            ) : null}
 
             <button
               onClick={() => setSettingsOpen(true)}

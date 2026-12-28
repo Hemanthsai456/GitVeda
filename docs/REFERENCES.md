@@ -1,6 +1,6 @@
 # Research & References
 
-The GitHub Analyzer scoring design is grounded in empirical software engineering research, open-source security standards, GitHub platform specifications, and employment/AI compliance guidance.
+The GitVeda scoring design is grounded in empirical software engineering research, open-source security standards, GitHub platform specifications, and employment/AI compliance guidance.
 
 ---
 

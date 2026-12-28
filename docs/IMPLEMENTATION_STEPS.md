@@ -2,7 +2,7 @@
 
 > **Reference Plan:** [RECRUITER_SCORING_PLAN.md](RECRUITER_SCORING_PLAN.md)  
 > **Research Basis:** [REFERENCES.md](REFERENCES.md)  
-> **Goal:** Transition GitHub Analyzer from the v1.0 700-pt vanity `GitScore` to the v2.0 1000-pt Recruiter-Signal Index (RSI) — incrementally, keeping the app compiling and runnable after every step.
+> **Goal:** Transition GitVeda from the v1.0 700-pt vanity `GitScore` to the v2.0 1000-pt Recruiter-Signal Index (RSI) — incrementally, keeping the app compiling and runnable after every step.
 
 ---
 

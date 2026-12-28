@@ -2,8 +2,15 @@ import { NextResponse } from "next/server";
 import { fetchGitHubData, GitHubApiError, parseGithubUrl } from "@/lib/github";
 import { computeGitScore, computeRecruiterScore } from "@/lib/git-score";
 import { runGeminiAnalysis } from "@/lib/gemini";
-import { guardApiRequest } from "@/lib/security";
+import { getAuthSession, isGitHubAuthConfigured } from "@/lib/auth";
+import {
+  buildGuestQuotaSetCookie,
+  evaluateGuestSearch,
+  readGuestQuota,
+} from "@/lib/guest-quota";
+import { checkRateLimit, getClientIp, guardApiRequest } from "@/lib/security";
 import { analyzePublicCache } from "@/lib/server-cache";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 import type { FullReport } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -22,6 +29,7 @@ export async function POST(request: Request) {
       includePrivateAggregate?: boolean;
       deepScanAllRepos?: boolean;
       refresh?: boolean;
+      turnstileToken?: string;
     };
 
     const parsed = parseGithubUrl(body.input ?? "");
@@ -31,15 +39,79 @@ export async function POST(request: Request) {
 
     const userApiKey = body.apiKey?.trim() || "";
     const userToken = body.githubToken?.trim() || "";
+    const hasByoGitHubToken = userToken.length > 0;
+    const session = getAuthSession(request);
+    let nextGuestCookie: string | null = null;
+    let guestInfo: { used: number; limit: number; remaining: number } | null = null;
+
+    if (session) {
+      // Signed-in GitHub user: higher per-user rate limit, no guest search cap.
+      const userRl = checkRateLimit(`analyze:user:${session.id}`, 20, 10 * 60 * 1000);
+      if (!userRl.allowed) {
+        return NextResponse.json(
+          { error: `Rate limit reached. Please wait ${userRl.retryAfterSeconds}s and try again.` },
+          {
+            status: 429,
+            headers: {
+              ...headers,
+              "Retry-After": String(userRl.retryAfterSeconds),
+              "X-RateLimit-Limit": String(userRl.limit),
+              "X-RateLimit-Remaining": "0",
+            },
+          },
+        );
+      }
+    } else if (!hasByoGitHubToken) {
+      // Optional Cloudflare Turnstile verification (skipped when TURNSTILE_SECRET_KEY is unset).
+      const turnstile = await verifyTurnstileToken(body.turnstileToken, getClientIp(request));
+      if (!turnstile.ok) {
+        return NextResponse.json(
+          { error: "Bot verification failed. Please refresh and try again." },
+          { status: 403, headers },
+        );
+      }
+
+      // Guest browser allowance: 3 free unique profile searches per 24h (signed HttpOnly cookie).
+      const guestStatus = readGuestQuota(request.headers.get("cookie"));
+      const evaluation = evaluateGuestSearch(guestStatus, parsed.username);
+      if (!evaluation.allowed) {
+        return NextResponse.json(
+          {
+            error: "You've used your 3 free guest searches. Sign in with GitHub (read:user only) to continue, or add your own GitHub token in Settings.",
+            code: "GUEST_LIMIT_REACHED",
+            authConfigured: isGitHubAuthConfigured(),
+            guest: {
+              used: guestStatus.used,
+              limit: guestStatus.limit,
+              remaining: 0,
+            },
+          },
+          { status: 403, headers },
+        );
+      }
+      nextGuestCookie = buildGuestQuotaSetCookie(evaluation.nextStatus);
+      guestInfo = {
+        used: evaluation.nextStatus.used,
+        limit: evaluation.nextStatus.limit,
+        remaining: evaluation.nextStatus.remaining,
+      };
+    }
+
     const isPublicCacheable = !userApiKey && !userToken && body.deepScanAllRepos !== true;
     const cacheKey = `analyze:${parsed.username.toLowerCase()}`;
 
     if (isPublicCacheable && body.refresh !== true) {
       const cached = analyzePublicCache.get<FullReport>(cacheKey);
       if (cached) {
-        return NextResponse.json(cached, {
-          headers: { ...headers, "X-Cache": "HIT" },
+        const res = NextResponse.json(cached, {
+          headers: {
+            ...headers,
+            "X-Cache": "HIT",
+            ...(guestInfo ? { "X-Guest-Remaining": String(guestInfo.remaining) } : {}),
+          },
         });
+        if (nextGuestCookie) res.headers.append("Set-Cookie", nextGuestCookie);
+        return res;
       }
     }
 
@@ -93,9 +165,15 @@ export async function POST(request: Request) {
       analyzePublicCache.set(cacheKey, report);
     }
 
-    return NextResponse.json(report, {
-      headers: { ...headers, "X-Cache": isPublicCacheable ? "MISS" : "BYPASS" },
+    const res = NextResponse.json(report, {
+      headers: {
+        ...headers,
+        "X-Cache": isPublicCacheable ? "MISS" : "BYPASS",
+        ...(guestInfo ? { "X-Guest-Remaining": String(guestInfo.remaining) } : {}),
+      },
     });
+    if (nextGuestCookie) res.headers.append("Set-Cookie", nextGuestCookie);
+    return res;
   } catch (err) {
     const status = err instanceof GitHubApiError ? err.status : 500;
     const message =

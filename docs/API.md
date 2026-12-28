@@ -1,6 +1,6 @@
 # API Reference
 
-GitHub Analyzer exposes three Next.js App Router API endpoints under `src/app/api/`.
+GitVeda exposes three Next.js App Router API endpoints under `src/app/api/`.
 
 ---
 

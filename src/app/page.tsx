@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseGithubUrl } from "@/lib/github";
 import { profilePath } from "@/lib/routes";
@@ -8,6 +8,7 @@ import { Navbar } from "@/components/Navbar";
 import {
   ArrowRight,
   FolderGit2,
+  Github,
   Layers,
   PenTool,
   Search,
@@ -19,6 +20,25 @@ export default function HomePage() {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<{ login: string } | null>(null);
+  const [authConfigured, setAuthConfigured] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/session")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setAuthUser(data.user ?? null);
+        setAuthConfigured(Boolean(data.authConfigured));
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const goToDashboard = (inputOverride?: string) => {
     const parsed = parseGithubUrl(inputOverride ?? query);
@@ -39,49 +59,71 @@ export default function HomePage() {
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <Navbar />
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <div className="mx-auto max-w-3xl py-10 sm:py-16">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-              <Sparkles className="h-3.5 w-3.5" />
+      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8">
+        <div className="mx-auto max-w-4xl">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
+              <Sparkles className="h-3 w-3" />
               GitHub Profile Intelligence &amp; Recruiter Audit
             </div>
 
-            <a
-              href="https://github.com/Hemanthsai456/Github-Analyzer"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20"
-            >
-              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-              Star on GitHub
-            </a>
+            <div className="flex items-center gap-2">
+              {authUser ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
+                  <Github className="h-3 w-3" />
+                  Connected: @{authUser.login}
+                </span>
+              ) : (
+                <a
+                  href="/api/auth/github?returnTo=/"
+                  title={
+                    authConfigured
+                      ? "Sign in with GitHub (read:user only)"
+                      : "GitHub OAuth (configure AUTH_GITHUB_ID & AUTH_GITHUB_SECRET)"
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
+                >
+                  <Github className="h-3 w-3" />
+                  Connect GitHub
+                </a>
+              )}
+
+              <a
+                href="https://github.com/Hemanthsai456/GitVeda"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/20"
+              >
+                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                Star on GitHub
+              </a>
+            </div>
           </div>
 
-          <h1 className="mt-5 text-3xl font-bold tracking-tight text-white sm:text-5xl">
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-white sm:whitespace-nowrap sm:text-[2.15rem] sm:leading-tight">
             Turn your GitHub into an{" "}
             <span className="text-emerald-400">undeniable signal</span>.
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-zinc-400">
+          <p className="mt-3 text-sm leading-relaxed text-zinc-400 sm:text-base">
             Paste any GitHub username or profile URL to compute a 1000-point
             deterministic Recruiter-Signal Index, inspect tests &amp; CI hygiene,
             and review verifiable collaboration proof.
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-8">
-            <div className="flex flex-col gap-3 sm:flex-row">
+          <form onSubmit={handleSubmit} className="mt-6">
+            <div className="flex flex-col gap-2.5 sm:flex-row">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="github.com/username or @username"
-                  className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/90 py-3.5 pl-11 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/90 py-3 pl-11 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-6 py-3.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-6 py-3 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
               >
                 Analyze Profile
                 <ArrowRight className="h-4 w-4" />
@@ -89,11 +131,11 @@ export default function HomePage() {
             </div>
 
             {error && (
-              <p className="mt-3 text-xs font-medium text-rose-400">{error}</p>
+              <p className="mt-2.5 text-xs font-medium text-rose-400">{error}</p>
             )}
           </form>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
             <span>Try:</span>
             {["shadcn", "leerob", "torvalds"].map((sample) => (
               <button
@@ -106,14 +148,14 @@ export default function HomePage() {
               </button>
             ))}
           </div>
-          <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">
-            Want deeper scans or extra privacy? Add your own{" "}
-            <span className="font-medium text-emerald-400">GitHub token</span> or{" "}
-            <span className="font-medium text-emerald-400">Gemini API key</span> in{" "}
-            <span className="font-medium text-zinc-300">Settings</span> - stored only in your browser, never on our server.
+          <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
+            3 free guest searches per browser · Sign in with GitHub or add your own{" "}
+            <span className="font-medium text-emerald-400">GitHub token</span> /{" "}
+            <span className="font-medium text-emerald-400">Gemini key</span> in{" "}
+            <span className="font-medium text-zinc-300">Settings</span> for unlimited scans.
           </p>
 
-          <div className="mt-14 grid gap-4 sm:grid-cols-3">
+          <div className="mt-8 grid gap-3.5 sm:grid-cols-3">
             {[
               {
                 icon: Layers,
@@ -123,7 +165,7 @@ export default function HomePage() {
               {
                 icon: FolderGit2,
                 title: "Repository Audit",
-                desc: "Per-repo ratings, README checks, language footprint, and 12-week push cadence.",
+                desc: "Per-repo Health Scores, README checks, domain tags, and full-screen audit checklists.",
               },
               {
                 icon: PenTool,
@@ -133,13 +175,13 @@ export default function HomePage() {
             ].map((card) => (
               <div
                 key={card.title}
-                className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-5"
+                className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-4"
               >
-                <card.icon className="h-5 w-5 text-emerald-400" />
-                <h3 className="mt-3 text-sm font-semibold text-white">
+                <card.icon className="h-4.5 w-4.5 text-emerald-400" />
+                <h3 className="mt-2.5 text-sm font-semibold text-white">
                   {card.title}
                 </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                <p className="mt-1 text-xs leading-relaxed text-zinc-400">
                   {card.desc}
                 </p>
               </div>

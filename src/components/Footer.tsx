@@ -1,5 +1,9 @@
+"use client";
+
 import Link from "next/link";
+import { OPEN_COOKIE_SETTINGS_EVENT } from "@/lib/cookie-consent";
 import {
+  Cookie,
   ExternalLink,
   GitBranch,
   Github,
@@ -23,7 +27,7 @@ export function Footer() {
                 <GitBranch className="h-4 w-4" />
               </div>
               <span className="text-sm font-bold tracking-tight text-white">
-                GitHub Analyzer
+                GitVeda
               </span>
             </Link>
             <p className="mt-3 max-w-sm text-xs leading-relaxed text-zinc-400">
@@ -94,6 +98,31 @@ export function Footer() {
                   Try @shadcn
                 </Link>
               </li>
+              <li className="pt-2 border-t border-zinc-800/70">
+                <Link href="/privacy" className="transition-colors hover:text-emerald-400">
+                  Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="transition-colors hover:text-emerald-400">
+                  Terms &amp; Conditions
+                </Link>
+              </li>
+              <li>
+                <Link href="/cookies" className="transition-colors hover:text-emerald-400">
+                  Cookie Policy
+                </Link>
+              </li>
+              <li>
+                <Link href="/disclaimer" className="transition-colors hover:text-emerald-400">
+                  Disclaimer
+                </Link>
+              </li>
+              <li>
+                <Link href="/sitemap" className="transition-colors hover:text-emerald-400">
+                  Sitemap
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -144,7 +173,7 @@ export function Footer() {
         {/* Bottom Legal / Copyright Bar */}
         <div className="mt-8 flex flex-col items-center justify-between gap-2 border-t border-zinc-800/80 pt-5 text-[11px] text-zinc-500 sm:flex-row">
           <span>
-            © {year} GitHub Analyzer · Built by{" "}
+            © {year} GitVeda · Built by{" "}
             <a
               href="https://hemanth-sai.vercel.app"
               target="_blank"
@@ -154,7 +183,17 @@ export function Footer() {
               Hemanth Sai Charagundla
             </a>
           </span>
-          <span>All Rights Reserved · No user tokens stored on server</span>
+          <span>
+            All Rights Reserved · No user tokens stored on server ·{" "}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(OPEN_COOKIE_SETTINGS_EVENT))}
+              className="inline-flex items-center gap-1 underline decoration-zinc-700 underline-offset-2 hover:text-emerald-400"
+            >
+              <Cookie className="h-3 w-3" />
+              Cookie Settings
+            </button>
+          </span>
         </div>
       </div>
     </footer>

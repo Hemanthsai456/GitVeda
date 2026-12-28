@@ -1,7 +1,7 @@
 # Plan: Recruiter-POV Scoring System (v2.0 — Recruiter-Signal Index)
 
 > **Status:** Updated Plan for Review (No source code modified yet)  
-> **Project:** GitHub Analyzer  
+> **Project:** GitVeda  
 > **Research Basis:** See [Research & References](REFERENCES.md) for full citations (Marlow et al., Saha et al., StarScout, Robbes et al., Montandon et al., Trockman et al., OpenSSF, GitHub API Changelogs, and AI-hiring regulations).
 
 ---

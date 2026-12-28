@@ -1,6 +1,6 @@
 # Architecture Overview
 
-GitHub Analyzer is built on **Next.js 15 (App Router)** with a clear separation between public GitHub data collection, domain-fair flagship ranking, deterministic scoring, and optional LLM-powered narrative summaries.
+GitVeda is built on **Next.js 15 (App Router)** with a clear separation between public GitHub data collection, domain-fair flagship ranking, deterministic scoring, and optional LLM-powered narrative summaries.
 
 ---
 

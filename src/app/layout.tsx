@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { Footer } from "@/components/Footer";
+import { CookieConsent } from "@/components/CookieConsent";
+import { LegalConsentModal } from "@/components/LegalConsentModal";
 import "./globals.css";
 
 const inter = Inter({
@@ -14,7 +16,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "GitHub Analyzer - GitHub Profile Intelligence",
+  title: "GitVeda - GitHub Profile Intelligence",
   description:
     "Analyze any GitHub profile with a 1000-point deterministic Recruiter-Signal Index, evidence-linked craft & collaboration audit, and optional AI recruiter brief.",
 };
@@ -48,6 +50,8 @@ export default function RootLayout({
       <body className="flex min-h-screen flex-col bg-zinc-950 font-sans text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
         <div className="flex-1">{children}</div>
         <Footer />
+        <LegalConsentModal />
+        <CookieConsent />
       </body>
     </html>
   );

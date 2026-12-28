@@ -19,6 +19,7 @@ import {
   Building2,
   FileDown,
   GitFork,
+  Github,
   Globe,
   KeyRound,
   Loader2,
@@ -47,6 +48,35 @@ export function ProfileDashboard({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [deepScanning, setDeepScanning] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [guestLimitReached, setGuestLimitReached] = useState(false);
+  const [guestRemaining, setGuestRemaining] = useState<number | null>(null);
+  const [guestLimit, setGuestLimit] = useState(3);
+  const [authConfigured, setAuthConfigured] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [hasByoToken, setHasByoToken] = useState(false);
+
+  useEffect(() => {
+    const syncToken = () => {
+      setHasByoToken(Boolean(loadClientSettings().githubToken.trim()));
+    };
+    syncToken();
+    fetch("/api/auth/session")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setIsSignedIn(Boolean(data.user));
+        setAuthConfigured(Boolean(data.authConfigured));
+        if (data.guest) {
+          setGuestRemaining(data.guest.remaining);
+          setGuestLimit(data.guest.limit);
+        }
+      })
+      .catch(() => {
+        // ignore
+      });
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncToken);
+    return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, syncToken);
+  }, [username]);
 
   useEffect(() => {
     setSearchQuery(username);
@@ -98,9 +128,22 @@ export function ProfileDashboard({
         const data = await res.json();
         if (cancelled) return;
         if (!res.ok) {
+          if (data.code === "GUEST_LIMIT_REACHED") {
+            setGuestLimitReached(true);
+            setGuestRemaining(0);
+            if (typeof data.authConfigured === "boolean") {
+              setAuthConfigured(data.authConfigured);
+            }
+          }
           setError(data.error || "Failed to analyze GitHub profile.");
           setReport(null);
           return;
+        }
+        setGuestLimitReached(false);
+        const remainingHeader = res.headers.get("X-Guest-Remaining");
+        if (remainingHeader !== null) {
+          const parsedNum = Number(remainingHeader);
+          if (!Number.isNaN(parsedNum)) setGuestRemaining(parsedNum);
         }
         setSessionCache(cacheKey, data as FullReport);
         setReport(data as FullReport);
@@ -138,7 +181,7 @@ export function ProfileDashboard({
   const handleExportPdf = () => {
     if (!report) return;
     const prevTitle = document.title;
-    document.title = `${report.github.profile.login}-github-report`;
+    document.title = `${report.github.profile.login}-gitveda-report`;
     window.print();
     setTimeout(() => {
       document.title = prevTitle;
@@ -257,15 +300,22 @@ export function ProfileDashboard({
           )}
         </div>
 
-        {/* Noticeable BYO-key hint directly under search bar */}
-        <div className="mx-auto mb-6 flex max-w-5xl items-center justify-center gap-2.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-center text-xs text-zinc-200 print:hidden">
-          <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-          <span>
-            Want deeper scans, higher rate limits, or extra privacy? Add your own{" "}
-            <span className="font-semibold text-emerald-300">GitHub token</span> or{" "}
-            <span className="font-semibold text-emerald-300">Gemini API key</span> in{" "}
-            <span className="font-semibold text-white">Settings</span> - kept strictly in your browser session.
+        {/* Noticeable BYO-key hint & guest allowance indicator */}
+        <div className="mx-auto mb-6 flex max-w-5xl flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-center text-xs text-zinc-200 print:hidden">
+          <span className="inline-flex items-center gap-2">
+            <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span>
+              Want deeper scans or extra privacy? Add your own{" "}
+              <span className="font-semibold text-emerald-300">GitHub token</span> or{" "}
+              <span className="font-semibold text-emerald-300">Gemini key</span> in{" "}
+              <span className="font-semibold text-white">Settings</span>.
+            </span>
           </span>
+          {!isSignedIn && !hasByoToken && guestRemaining !== null && (
+            <span className="rounded-full border border-zinc-700 bg-zinc-900/80 px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
+              {guestRemaining} of {guestLimit} free guest search{guestRemaining === 1 ? "" : "es"} left
+            </span>
+          )}
         </div>
 
         {loading ? (
@@ -277,6 +327,38 @@ export function ProfileDashboard({
             <p className="mt-1 text-xs text-zinc-400">
               Inspecting repositories, tests, CI workflows, and collaboration signals...
             </p>
+          </div>
+        ) : guestLimitReached ? (
+          <div className="mx-auto max-w-lg rounded-2xl border border-emerald-500/30 bg-zinc-900/70 p-7 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+              <Github className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-base font-semibold text-white">
+              Free Guest Limit Reached ({guestLimit}/{guestLimit})
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+              Sign in with GitHub (<code className="font-mono">read:user</code> only - zero
+              private repo access) to keep analyzing profiles, or add your own personal GitHub
+              token in <span className="font-semibold text-zinc-200">Settings</span>.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              {authConfigured && (
+                <a
+                  href={`/api/auth/github?returnTo=${encodeURIComponent(profilePath(username, activeTab))}`}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
+                >
+                  <Github className="h-4 w-4" />
+                  Continue with GitHub
+                </a>
+              )}
+              <Link
+                href="/"
+                className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back Home
+              </Link>
+            </div>
           </div>
         ) : error ? (
           <div className="mx-auto max-w-lg rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center">
@@ -310,7 +392,7 @@ export function ProfileDashboard({
                 <div className="hidden border-b border-zinc-300 pb-2.5 print:flex print:items-end print:justify-between print:gap-4">
                   <div className="min-w-0">
                     <h1 className="text-base font-bold text-zinc-900">
-                      GitHub Analyzer Report: @{report.github.profile.login}
+                      GitVeda Report: @{report.github.profile.login}
                     </h1>
                     <p className="text-[11px] text-zinc-600">
                       https://github.com/{report.github.profile.login}
@@ -443,7 +525,7 @@ export function ProfileDashboard({
             {activeTab === "overview" && (
               <div className="print-footer hidden items-center justify-between border-t border-zinc-300 pt-2 text-[10px] text-zinc-600 print:flex">
                 <span>
-                  GitHub Analyzer · Built by{" "}
+                  GitVeda · Built by{" "}
                   <strong className="font-semibold text-zinc-900">
                     Hemanth Sai Charagundla
                   </strong>

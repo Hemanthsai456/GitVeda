@@ -848,7 +848,7 @@ export async function fetchGitHubData(
 
   const headers: HeadersInit = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "GitHub-Analyzer",
+    "User-Agent": "GitVeda",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
@@ -1191,7 +1191,7 @@ export async function inspectSingleRepo(
 
   const headers: HeadersInit = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "GitHub-Analyzer",
+    "User-Agent": "GitVeda",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 

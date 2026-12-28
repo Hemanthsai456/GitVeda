@@ -1,6 +1,6 @@
 # Scoring System (v2.0 — 1000-Point Recruiter-Signal Index)
 
-GitHub Analyzer's deterministic scoring engine lives in `src/lib/git-score.ts` (`computeRecruiterScore`). It runs **with zero LLM dependency** and produces **4 independent Signal Pillars** (each normalized `0–100%`) summing to a **0–1000 Recruiter-Signal Index (RSI)**, paired with a **Confidence badge** (`High` / `Medium` / `Low`), **clickable verifiable proof links**, and an **`INSUFFICIENT_PUBLIC_DATA`** neutral state for sparse/private-work profiles.
+GitVeda's deterministic scoring engine lives in `src/lib/git-score.ts` (`computeRecruiterScore`). It runs **with zero LLM dependency** and produces **4 independent Signal Pillars** (each normalized `0–100%`) summing to a **0–1000 Recruiter-Signal Index (RSI)**, paired with a **Confidence badge** (`High` / `Medium` / `Low`), **clickable verifiable proof links**, and an **`INSUFFICIENT_PUBLIC_DATA`** neutral state for sparse/private-work profiles.
 
 See [REFERENCES.md](REFERENCES.md) for the empirical research and standards backing this design.
 
