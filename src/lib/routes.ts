@@ -25,8 +25,21 @@ export function validateRouteUsername(raw: string | undefined | null): string | 
   return parsed.ok ? parsed.username : null;
 }
 
+export function validateRouteRepoName(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 100) return null;
+  if (/[/?#\\]|\.\./.test(trimmed)) return null;
+  if (!/^[A-Za-z0-9._-]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
 export function profilePath(username: string, tab: NavTabId = "overview"): string {
   const safe = encodeURIComponent(username.trim());
   if (tab === "overview") return `/u/${safe}`;
   return `/u/${safe}/${tab}`;
+}
+
+export function repoAuditPath(username: string, repoName: string): string {
+  return `/u/${encodeURIComponent(username.trim())}/repos/${encodeURIComponent(repoName.trim())}`;
 }

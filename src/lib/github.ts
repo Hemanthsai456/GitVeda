@@ -1038,3 +1038,85 @@ export async function fetchGitHubData(
     analysisMeta,
   };
 }
+
+export async function inspectSingleRepo(
+  username: string,
+  repoName: string,
+  options: FetchGitHubOptions = {},
+): Promise<{ repo: GitHubRepo; inspection: FlagshipRepoInspection; rateLimited: boolean }> {
+  const userToken = options.userToken?.trim() || "";
+  const serverToken = process.env.GITHUB_TOKEN?.trim() || "";
+  const useUserToken = userToken.length > 0;
+  const token = useUserToken ? userToken : serverToken;
+
+  const headers: HeadersInit = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "GitHub-Analyzer",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
+  let isSelfAnalysis = false;
+  if (useUserToken) {
+    const meRes = await fetchJsonSafe<{ login?: string }>(`${GH_API}/user`, headers, true);
+    if (!meRes.ok || !meRes.data.login) {
+      throw new GitHubApiError("Provided GitHub token is invalid or expired.", 401);
+    }
+    isSelfAnalysis = meRes.data.login.toLowerCase() === username.toLowerCase();
+  }
+
+  const repoRes = await fetch(
+    `${GH_API}/repos/${encodeURIComponent(username)}/${encodeURIComponent(repoName)}`,
+    buildFetchInit(headers, useUserToken),
+  );
+  if (repoRes.status === 404) {
+    throw new GitHubApiError(`Repository "${username}/${repoName}" not found.`, 404);
+  }
+  if (repoRes.status === 403 || repoRes.status === 429) {
+    throw new GitHubApiError(
+      "GitHub API rate limit reached. Add a read-only personal GitHub token in Settings for 5,000 req/hr.",
+      429,
+    );
+  }
+  if (!repoRes.ok) {
+    throw new GitHubApiError("Could not fetch repository metadata.", repoRes.status);
+  }
+
+  const repo = (await repoRes.json()) as GitHubRepo;
+  // Strictly block exposing private repositories on cross-user analysis.
+  if (repo.private === true && !isSelfAnalysis) {
+    throw new GitHubApiError("Repository is private and cannot be audited.", 403);
+  }
+
+  const readmeText = await fetchRawReadme(repo.full_name);
+  if (readmeText) {
+    repo.has_readme = true;
+    repo.readme_excerpt = readmeText.slice(0, 600);
+  } else {
+    repo.has_readme = false;
+  }
+
+  const readmeClean = stripBadgesAndComments(readmeText);
+  const candidate: ShortlistCandidate = {
+    repo,
+    baseScore: 60,
+    readmeClean,
+    isLikelyClone: isLikelyTutorialOrClone(repo, readmeClean),
+  };
+
+  const ranking = options.geminiApiKey?.trim()
+    ? await rankFlagshipsWithGemini([candidate], options.geminiApiKey.trim())
+    : rankFlagshipsDeterministic([candidate]);
+  const meta = ranking.primaryMeta.get(repo.full_name);
+
+  const { inspection, rateLimited } = await inspectFlagshipRepo(
+    repo,
+    username,
+    readmeText,
+    headers,
+    useUserToken,
+    repo.fork,
+    meta,
+  );
+
+  return { repo, inspection, rateLimited };
+}
