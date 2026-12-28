@@ -7,6 +7,7 @@ import type { FullReport } from "@/lib/types";
 import { parseGithubUrl } from "@/lib/github";
 import { profilePath } from "@/lib/routes";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
+import { clearAllSessionCache, getSessionCache, setSessionCache } from "@/lib/session-cache";
 import { Navbar, type NavTabId } from "@/components/Navbar";
 import { ScoreBreakdownSection, ScoreSummaryCard } from "@/components/ScoreRing";
 import { OverviewTab } from "@/components/OverviewTab";
@@ -53,7 +54,10 @@ export function ProfileDashboard({
   }, [initialTab]);
 
   useEffect(() => {
-    const onSettingsUpdate = () => setSettingsVersion((v) => v + 1);
+    const onSettingsUpdate = () => {
+      clearAllSessionCache();
+      setSettingsVersion((v) => v + 1);
+    };
     window.addEventListener(SETTINGS_UPDATED_EVENT, onSettingsUpdate);
     return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, onSettingsUpdate);
   }, []);
@@ -61,10 +65,19 @@ export function ProfileDashboard({
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
+      const settings = loadClientSettings();
+      const cacheKey = `profile:${username.toLowerCase()}:${settings.githubToken ? "pat" : "pub"}:${settings.includePrivateAggregate ? "priv" : "nopr"}:${settings.geminiApiKey ? "ai" : "noai"}`;
+      const cached = getSessionCache<FullReport>(cacheKey);
+      if (cached) {
+        setReport(cached);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       setError(null);
       try {
-        const settings = loadClientSettings();
         const res = await fetch("/api/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -86,6 +99,7 @@ export function ProfileDashboard({
           setReport(null);
           return;
         }
+        setSessionCache(cacheKey, data as FullReport);
         setReport(data as FullReport);
       } catch {
         if (!cancelled) {

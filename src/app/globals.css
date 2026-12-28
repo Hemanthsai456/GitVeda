@@ -21,6 +21,24 @@ body {
   color: #f4f4f5;
 }
 
+.dark .text-zinc-400 {
+  color: #d4d4d8;
+}
+
+.dark .text-zinc-500 {
+  color: #a1a1aa;
+}
+
+.dark .text-zinc-600 {
+  color: #a1a1aa;
+}
+
+/* Gentle minimum font-size floor so micro labels stay easy to read */
+.text-\[10px\] {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+}
+
 /* Light theme surface & typography adaptation for existing zinc utilities */
 html:not(.dark) .bg-zinc-950,
 html:not(.dark) .bg-zinc-950\/90,
@@ -60,19 +78,19 @@ html:not(.dark) .text-zinc-200 {
 }
 
 html:not(.dark) .text-zinc-300 {
-  color: #334155;
+  color: #1e293b;
 }
 
 html:not(.dark) .text-zinc-400 {
-  color: #475569;
+  color: #334155;
 }
 
 html:not(.dark) .text-zinc-500 {
-  color: #64748b;
+  color: #475569;
 }
 
 html:not(.dark) .text-zinc-600 {
-  color: #64748b;
+  color: #475569;
 }
 
 html:not(.dark) .text-zinc-800 {

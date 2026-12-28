@@ -303,7 +303,7 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
 
       {/* Repository Audit Cards */}
       <div>
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-4 space-y-3">
           <div>
             <h3 className="text-sm font-semibold text-white">
               Repositories ({displayedRepos.length} of {github.repos.length})
@@ -317,14 +317,14 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+            <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
               <input
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter repos, tech..."
-                className="w-44 rounded-lg border border-zinc-800 bg-zinc-900 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
               />
             </div>
 
@@ -333,7 +333,7 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
                 value={domainFilter}
                 onChange={(e) => setDomainFilter(e.target.value)}
                 aria-label="Filter by project domain"
-                className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 focus:border-emerald-500 focus:outline-none"
+                className="shrink-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="all">Domain: All</option>
                 {availableDomains.map((d) => (
@@ -348,7 +348,7 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as RepoSortMode)}
               aria-label="Sort repositories"
-              className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 focus:border-emerald-500 focus:outline-none"
+              className="shrink-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 focus:border-emerald-500 focus:outline-none"
             >
               <option value="flagship">Sort: Flagship first</option>
               <option value="updated">Sort: Recently updated</option>

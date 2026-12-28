@@ -7,6 +7,7 @@ import type { FlagshipRepoInspection, GitHubRepo } from "@/lib/types";
 import { profilePath } from "@/lib/routes";
 import { computeRepoScore } from "@/lib/repo-score";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
+import { clearAllSessionCache, getSessionCache, setSessionCache } from "@/lib/session-cache";
 import { Navbar, type NavTabId } from "@/components/Navbar";
 import {
   AlertTriangle,
@@ -45,7 +46,10 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
   const [settingsVersion, setSettingsVersion] = useState(0);
 
   useEffect(() => {
-    const onUpdate = () => setSettingsVersion((v) => v + 1);
+    const onUpdate = () => {
+      clearAllSessionCache();
+      setSettingsVersion((v) => v + 1);
+    };
     window.addEventListener(SETTINGS_UPDATED_EVENT, onUpdate);
     return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, onUpdate);
   }, []);
@@ -53,10 +57,19 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
+      const settings = loadClientSettings();
+      const cacheKey = `repo:${username.toLowerCase()}/${repoName.toLowerCase()}:${settings.githubToken ? "pat" : "pub"}`;
+      const cached = getSessionCache<RepoAuditPayload>(cacheKey);
+      if (cached) {
+        setData(cached);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       setError(null);
       try {
-        const settings = loadClientSettings();
         const res = await fetch("/api/repo-audit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -74,6 +87,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
           setData(null);
           return;
         }
+        setSessionCache(cacheKey, json as RepoAuditPayload);
         setData(json as RepoAuditPayload);
       } catch {
         if (!cancelled) {

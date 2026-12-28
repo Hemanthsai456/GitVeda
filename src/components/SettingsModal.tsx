@@ -1,6 +1,8 @@
 "use client";
 
-import { KeyRound, ShieldCheck, Trash2, X } from "lucide-react";
+import { KeyRound, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
+import { clearAllSessionCache } from "@/lib/session-cache";
+import { SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 
 interface SettingsModalProps {
   open: boolean;
@@ -102,17 +104,31 @@ export function SettingsModal({
             />
           </div>
 
-          <div className="flex items-center justify-between border-t border-zinc-800 pt-4">
-            <button
-              onClick={() => {
-                onClearAll();
-                onClose();
-              }}
-              className="inline-flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-300 transition-colors hover:bg-rose-500/20"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear All Keys
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => {
+                  clearAllSessionCache();
+                  window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800/70 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Refresh Cache
+              </button>
+              <button
+                onClick={() => {
+                  clearAllSessionCache();
+                  onClearAll();
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300 transition-colors hover:bg-rose-500/20"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear All Keys
+              </button>
+            </div>
             <button
               onClick={onClose}
               className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
