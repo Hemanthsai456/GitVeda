@@ -348,6 +348,9 @@ function buildFlagshipShortlist(
     const readmePts = r.has_readme ? (readmeClean.length >= 250 ? 20 : 15) : 0;
     const topicPts = topicCount >= 2 ? 8 : topicCount === 1 ? 4 : 0;
     const pinnedBoost = pinnedSet.has(r.name.toLowerCase()) ? 12 : 0;
+    // Collaborative / reused repos (forked by teammates or community) earn a capped boost.
+    const forkCollabBoost =
+      r.forks_count > 0 ? Math.min(14, Math.round(Math.log2(r.forks_count + 1) * 7)) : 0;
 
     const baseScore =
       readmePts +
@@ -357,6 +360,7 @@ function buildFlagshipShortlist(
       (hasOsiLicense ? 5 : 0) +
       recencyPts +
       pinnedBoost +
+      forkCollabBoost +
       (r.language ? 5 : 0) +
       Math.min(18, Math.log10(Math.max(1, r.size)) * 7) +
       Math.min(8, lifespanDays * 0.15) +
@@ -649,7 +653,7 @@ async function fetchContributingForks(
         new Date(f.pushed_at).getTime() > new Date(f.created_at).getTime() + 60_000,
     )
     .sort((a, b) => new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime())
-    .slice(0, 5);
+    .slice(0, 10);
 
   const results = await Promise.all(
     candidates.map(async (f) => {
@@ -670,7 +674,17 @@ async function fetchContributingForks(
     }),
   );
 
-  return results.filter((x): x is ContributingFork => x !== null);
+  // Deterministic ordering: most user commits first, then latest push, then name.
+  return results
+    .filter((x): x is ContributingFork => x !== null)
+    .sort((a, b) => {
+      if (b.userCommitsCount !== a.userCommitsCount) {
+        return b.userCommitsCount - a.userCommitsCount;
+      }
+      const pt = new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime();
+      if (pt !== 0) return pt;
+      return a.name.localeCompare(b.name);
+    });
 }
 
 async function fetchCollaborationSignals(
@@ -950,11 +964,42 @@ export async function fetchGitHubData(
     12,
   );
 
-  // Iteration 1: Gemini semantic ranking when key is available;
-  // Iteration 2: Full domain-aware deterministic fallback otherwise.
-  const flagshipRanking = options.geminiApiKey?.trim()
-    ? await rankFlagshipsWithGemini(shortlist, options.geminiApiKey.trim())
-    : rankFlagshipsDeterministic(shortlist);
+  // Keep flagship selection 100% deterministic so the 1000-pt RSI never
+  // fluctuates between runs due to LLM non-determinism. When a Gemini key is
+  // available, enrich metadata (domain/scale/summary) for the shortlisted repos
+  // without swapping which Top 6 repos feed the deterministic score.
+  const deterministicRanking = rankFlagshipsDeterministic(shortlist);
+  let flagshipRanking = deterministicRanking;
+
+  if (options.geminiApiKey?.trim()) {
+    const geminiEnriched = await rankFlagshipsWithGemini(
+      shortlist.filter((c) =>
+        deterministicRanking.primaryRepos.some((p) => p.full_name === c.repo.full_name),
+      ),
+      options.geminiApiKey.trim(),
+    );
+    const mergedMeta = new Map(deterministicRanking.primaryMeta);
+    for (const [fullName, gMeta] of geminiEnriched.primaryMeta.entries()) {
+      const baseMeta = mergedMeta.get(fullName);
+      if (baseMeta) {
+        mergedMeta.set(fullName, {
+          ...baseMeta,
+          source: "gemini",
+          projectType: gMeta.projectType,
+          projectScale: gMeta.projectScale,
+          valueSignal: gMeta.valueSignal,
+          originality: gMeta.originality,
+          whatItDoes: gMeta.whatItDoes,
+        });
+      }
+    }
+    flagshipRanking = {
+      primaryRepos: deterministicRanking.primaryRepos,
+      primaryMeta: mergedMeta,
+      secondaryFlagships: deterministicRanking.secondaryFlagships,
+      source: geminiEnriched.source,
+    };
+  }
 
   let rateLimitedPartial = false;
 
@@ -1103,9 +1148,9 @@ export async function inspectSingleRepo(
     isLikelyClone: isLikelyTutorialOrClone(repo, readmeClean),
   };
 
-  const ranking = options.geminiApiKey?.trim()
-    ? await rankFlagshipsWithGemini([candidate], options.geminiApiKey.trim())
-    : rankFlagshipsDeterministic([candidate]);
+  // Keep single-repo audit metadata deterministic so the 0-100 Repo Health Score
+  // matches the Flagship card on the Repositories page identically every time.
+  const ranking = rankFlagshipsDeterministic([candidate]);
   const meta = ranking.primaryMeta.get(repo.full_name);
 
   const { inspection, rateLimited } = await inspectFlagshipRepo(

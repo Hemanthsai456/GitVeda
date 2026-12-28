@@ -1,20 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FlagshipRepoInspection, GitHubRepo } from "@/lib/types";
 import { profilePath } from "@/lib/routes";
+import { computeRepoScore } from "@/lib/repo-score";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 import { Navbar, type NavTabId } from "@/components/Navbar";
 import {
   ArrowLeft,
+  ArrowUpRight,
   CheckCircle2,
   ExternalLink,
   GitFork,
   Globe,
   Loader2,
   ShieldCheck,
+  Sparkles,
   Star,
   XCircle,
 } from "lucide-react";
@@ -84,9 +87,19 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
     };
   }, [username, repoName, settingsVersion]);
 
+  const repoScore = useMemo(() => {
+    if (!data) return null;
+    return computeRepoScore(data.repo, data.inspection);
+  }, [data]);
+
   const handleSelectTab = (tab: NavTabId) => {
     router.push(profilePath(username, tab));
   };
+
+  const circumference = 2 * Math.PI * 46;
+  const ringOffset = repoScore
+    ? circumference - (repoScore.total / 100) * circumference
+    : circumference;
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -112,7 +125,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
               Auditing {username}/{repoName}
             </h1>
             <p className="mt-1 text-xs text-zinc-400">
-              Checking Git tree, tests, CI workflows, README depth, and activity...
+              Scoring documentation, tests, CI workflows, standards, and repo architecture...
             </p>
           </div>
         ) : error ? (
@@ -127,40 +140,38 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
               Return to Repositories
             </Link>
           </div>
-        ) : data ? (
+        ) : data && repoScore ? (
           <div className="mt-5 space-y-6">
-            {/* Hero Header */}
-            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
-                      <ShieldCheck className="h-3 w-3" />
-                      Repository Audit
-                    </span>
-                    {data.inspection.meta && (
-                      <>
-                        <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-medium text-indigo-300">
-                          {data.inspection.meta.projectType}
-                        </span>
-                        <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2.5 py-0.5 text-[10px] font-medium text-zinc-300">
-                          {data.inspection.meta.projectScale}
-                        </span>
-                      </>
-                    )}
-                  </div>
-
-                  <h1 className="mt-3 font-mono text-2xl font-bold text-white break-words">
-                    {data.repo.name}
-                  </h1>
-                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-300">
-                    {data.inspection.meta?.whatItDoes ||
-                      data.repo.description ||
-                      "No description provided."}
-                  </p>
+            {/* Hero Header + Independent 0-100 Repo Health Score */}
+            <div className="grid gap-5 lg:grid-cols-12">
+              <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 lg:col-span-7">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                    <ShieldCheck className="h-3 w-3" />
+                    Repository Audit
+                  </span>
+                  {data.inspection.meta && (
+                    <>
+                      <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-medium text-indigo-300">
+                        {data.inspection.meta.projectType}
+                      </span>
+                      <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2.5 py-0.5 text-[10px] font-medium text-zinc-300">
+                        {data.inspection.meta.projectScale}
+                      </span>
+                    </>
+                  )}
                 </div>
 
-                <div className="flex shrink-0 flex-wrap gap-2">
+                <h1 className="mt-3 break-words font-mono text-2xl font-bold text-white">
+                  {data.repo.name}
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-zinc-300">
+                  {data.inspection.meta?.whatItDoes ||
+                    data.repo.description ||
+                    "No description provided."}
+                </p>
+
+                <div className="mt-5 flex flex-wrap gap-2">
                   <a
                     href={data.repo.html_url}
                     target="_blank"
@@ -182,29 +193,80 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
                     </a>
                   )}
                 </div>
+
+                <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-zinc-800/80 pt-4 text-xs text-zinc-400">
+                  {data.repo.language && (
+                    <span className="font-mono font-medium text-zinc-200">
+                      {data.repo.language}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1">
+                    <Star className="h-3.5 w-3.5 text-amber-400" />
+                    {data.repo.stargazers_count} stars
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <GitFork className="h-3.5 w-3.5 text-zinc-500" />
+                    {data.repo.forks_count} forks
+                  </span>
+                  <span className="font-mono">
+                    {data.repo.size.toLocaleString()} KB
+                  </span>
+                  <span className="font-mono">
+                    {data.inspection.activeCommitDays} active days ·{" "}
+                    {data.inspection.lifespanDays}d span
+                  </span>
+                </div>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-zinc-800/80 pt-4 text-xs text-zinc-400">
-                {data.repo.language && (
-                  <span className="font-mono font-medium text-zinc-200">
-                    {data.repo.language}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1">
-                  <Star className="h-3.5 w-3.5 text-amber-400" />
-                  {data.repo.stargazers_count} stars
+              {/* Independent 0-100 Repo Health Score Card */}
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-emerald-500/25 bg-zinc-900/60 p-6 text-center lg:col-span-5">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Independent Repo Health Score
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <GitFork className="h-3.5 w-3.5 text-zinc-500" />
-                  {data.repo.forks_count} forks
+                <div className="relative mt-3 h-32 w-32">
+                  <svg className="h-full w-full -rotate-90" viewBox="0 0 110 110">
+                    <circle
+                      cx="55"
+                      cy="55"
+                      r="46"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="9"
+                      className="text-zinc-800"
+                    />
+                    <circle
+                      cx="55"
+                      cy="55"
+                      r="46"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="9"
+                      strokeLinecap="round"
+                      strokeDasharray={circumference}
+                      strokeDashoffset={ringOffset}
+                      className="text-emerald-500 transition-all duration-700"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="font-mono text-3xl font-bold text-white tabular-nums">
+                      {repoScore.total}
+                    </span>
+                    <span className="font-mono text-[11px] text-zinc-500">/100</span>
+                  </div>
+                </div>
+                <h2 className="mt-2 text-base font-bold text-white">{repoScore.band}</h2>
+                <span className="mt-1 rounded-full border border-zinc-700 bg-zinc-800/70 px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                  {repoScore.profileUsed === "data-ml"
+                    ? "Data / ML Weighting"
+                    : "Software Weighting"}
                 </span>
-                <span className="font-mono">
-                  {data.repo.size.toLocaleString()} KB
-                </span>
-                <span className="font-mono">
-                  {data.inspection.activeCommitDays} active commit days ·{" "}
-                  {data.inspection.lifespanDays}d span
-                </span>
+                <p className="mt-2.5 max-w-xs text-[11px] leading-relaxed text-zinc-400">
+                  {repoScore.summary}
+                </p>
+                <p className="mt-2 max-w-xs text-[10px] leading-snug text-zinc-500">
+                  Note: Flagship rank reflects project relevance &amp; scope, so a #1 Flagship
+                  repo can still have a moderate Health Score until tests, CI, or docs are added.
+                </p>
               </div>
             </div>
 
@@ -212,6 +274,71 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
                 Some GitHub checks hit rate limits during this inspection. Add a read-only personal
                 GitHub token in Settings for a complete audit.
+              </div>
+            )}
+
+            {/* 4 Plain-English Score Categories */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {repoScore.categories.map((cat) => (
+                <div
+                  key={cat.key}
+                  className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-zinc-200">
+                      {cat.label}
+                    </span>
+                    <span className="font-mono text-[11px] text-zinc-500">
+                      {cat.percent}%
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-baseline gap-1">
+                    <span className="font-mono text-2xl font-bold text-white tabular-nums">
+                      {cat.score}
+                    </span>
+                    <span className="font-mono text-xs text-zinc-500">/{cat.max}</span>
+                  </div>
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                    <div
+                      className="h-full rounded-full bg-emerald-500"
+                      style={{ width: `${cat.percent}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] leading-snug text-zinc-400">
+                    {cat.explanation}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Beginner-Friendly "How to Raise This Score" */}
+            {repoScore.topActions.length > 0 && (
+              <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-6">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                  <Sparkles className="h-4 w-4" />
+                  How to Raise This Score
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {repoScore.topActions.map((action) => (
+                    <div
+                      key={action.label}
+                      className="flex items-start justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-3.5"
+                    >
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                          <ArrowUpRight className="h-3.5 w-3.5 text-emerald-400" />
+                          {action.label}
+                        </div>
+                        <p className="mt-1 text-[11px] leading-snug text-zinc-400">
+                          {action.reason}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                        ~+{action.impactPts}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { FlagshipRepoInspection, FullReport } from "@/lib/types";
 import { repoAuditPath } from "@/lib/routes";
+import { computeRepoScore } from "@/lib/repo-score";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 import {
   ArrowRight,
@@ -311,6 +312,9 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
               {readmeCount}/{github.repos.length} original repositories have a README.md
               {untouchedForksCount > 0 ? ` (${untouchedForksCount} untouched forks excluded)` : ""}
             </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              Flagship Rank (#1-#6) reflects project relevance &amp; scope; Health Score (/100) reflects tests, CI, docs &amp; standards.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -402,6 +406,8 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
             {displayedRepos.map((repo) => {
               const rating = aiRatingsMap.get(repo.name.toLowerCase());
               const insp = inspectionMap.get(repo.full_name);
+              const flagshipRank = flagshipRankMap.get(repo.full_name);
+              const repoHealth = insp ? computeRepoScore(repo, insp) : null;
               const secondary = secondaryMap.get(repo.full_name)?.item;
               const meta = insp?.meta ?? secondary?.meta;
               const updatedLabel = new Date(repo.pushed_at).toLocaleDateString(undefined, {
@@ -433,10 +439,20 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
                           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                         </a>
                         {insp && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
-                            <ShieldCheck className="h-3 w-3" />
-                            Flagship
-                          </span>
+                          <>
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                              <ShieldCheck className="h-3 w-3" />
+                              Flagship{flagshipRank !== undefined ? ` #${flagshipRank + 1}` : ""}
+                            </span>
+                            {repoHealth && (
+                              <span
+                                title="Independent 0-100 Repo Health Score (docs, tests, CI, standards, maintenance)"
+                                className="inline-flex shrink-0 items-center rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-200"
+                              >
+                                Health {repoHealth.total}/100
+                              </span>
+                            )}
+                          </>
                         )}
                         {!insp && secondary && (
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-sky-300">
