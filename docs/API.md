@@ -1,6 +1,6 @@
 # API Reference
 
-GitHub Analyzer exposes two Next.js App Router API endpoints under `src/app/api/`.
+GitHub Analyzer exposes three Next.js App Router API endpoints under `src/app/api/`.
 
 ---
 
@@ -15,7 +15,8 @@ Fetches a user's public GitHub profile, contributing forks, flagship repo inspec
   "input": "octocat",
   "apiKey": "optional-gemini-api-key",
   "githubToken": "optional-user-github-pat",
-  "includePrivateAggregate": false
+  "includePrivateAggregate": false,
+  "deepScanAllRepos": false
 }
 ```
 
@@ -25,6 +26,7 @@ Fetches a user's public GitHub profile, contributing forks, flagship repo inspec
 | `apiKey` | `string` | No | Optional Gemini API key overriding `process.env.GEMINI_API_KEY`. |
 | `githubToken` | `string` | No | Optional user-supplied GitHub PAT enabling **Mode 2 Deep Scan** (`cache: "no-store"`, identity-verified via `GET /user`, private repos strictly stripped on cross-user analysis). |
 | `includePrivateAggregate` | `boolean` | No | Only applies when `githubToken` belongs to the analyzed username; computes aggregate private counts (`privateRepoCount`, `privateActiveLast90d`) without exposing repo names or code. |
+| `deepScanAllRepos` | `boolean` | No | Strictly gated to requests that include a user-supplied `githubToken`. Inspects up to 30 non-flagship repos in batches of 5 and returns `github.deepScannedInspections`. |
 
 ### Responses
 
@@ -34,6 +36,32 @@ Fetches a user's public GitHub profile, contributing forks, flagship repo inspec
 - **`401 Unauthorized`**: Supplied `githubToken` is invalid or expired.
 - **`404 Not Found`**: GitHub user does not exist.
 - **`429 Too Many Requests`**: GitHub API rate limit reached (configure `GITHUB_TOKEN` in `.env` or Settings to raise the limit from 60 to 5,000 req/hr).
+
+---
+
+## `POST /api/repo-audit`
+
+Inspects a single repository on demand for the full-screen `/u/{username}/repos/{repo}` Repo Audit page. Always computes the deterministic inspection & `0-100` Repo Health Score; optionally enhances it with Gemini (`repo-audit-ai.ts`) when a Gemini key is available.
+
+### Request Body (`application/json`)
+
+```json
+{
+  "username": "octocat",
+  "repo": "Hello-World",
+  "githubToken": "optional-user-github-pat",
+  "apiKey": "optional-gemini-api-key"
+}
+```
+
+### Responses
+
+- **`200 OK`**: Returns `{ repo, inspection, rateLimited, aiAudit, auditSource: "gemini" | "deterministic", auditedAt }`.
+- **`400 Bad Request`**: Invalid username or repository name.
+- **`401 Unauthorized`**: Supplied `githubToken` is invalid or expired.
+- **`403 Forbidden`**: Repository is private on cross-user analysis.
+- **`404 Not Found`**: Repository does not exist.
+- **`429 Too Many Requests`**: GitHub API rate limit reached.
 
 ---
 

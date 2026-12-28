@@ -11,6 +11,7 @@ export async function POST(request: Request) {
       apiKey?: string;
       githubToken?: string;
       includePrivateAggregate?: boolean;
+      deepScanAllRepos?: boolean;
     };
 
     const parsed = parseGithubUrl(body.input ?? "");
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
       userToken: body.githubToken,
       includePrivateAggregate: body.includePrivateAggregate === true,
       geminiApiKey: key,
+      // Strict guard: all-repo deep scan requires a user-supplied personal GitHub token.
+      deepScanAllRepos: Boolean(body.githubToken?.trim()) && body.deepScanAllRepos === true,
     });
     const gitScore = computeGitScore(github);
     const recruiterScore = computeRecruiterScore(github);

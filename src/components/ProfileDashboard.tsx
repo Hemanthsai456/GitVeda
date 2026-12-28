@@ -44,6 +44,7 @@ export function ProfileDashboard({
   const [settingsVersion, setSettingsVersion] = useState(0);
   const [searchQuery, setSearchQuery] = useState(username);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [deepScanning, setDeepScanning] = useState(false);
 
   useEffect(() => {
     setSearchQuery(username);
@@ -130,6 +131,38 @@ export function ProfileDashboard({
   const switchTab = (tab: NavTabId) => {
     setActiveTab(tab);
     router.replace(profilePath(username, tab), { scroll: false });
+  };
+
+  const handleDeepScanAll = async () => {
+    const settings = loadClientSettings();
+    if (!settings.githubToken.trim() || deepScanning) return;
+    setDeepScanning(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          input: username,
+          ...(settings.geminiApiKey ? { apiKey: settings.geminiApiKey } : {}),
+          githubToken: settings.githubToken,
+          includePrivateAggregate: settings.includePrivateAggregate,
+          deepScanAllRepos: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Deep scan failed.");
+        return;
+      }
+      const cacheKey = `profile:${username.toLowerCase()}:pat:${settings.includePrivateAggregate ? "priv" : "nopr"}:${settings.geminiApiKey ? "ai" : "noai"}`;
+      setSessionCache(cacheKey, data as FullReport);
+      setReport(data as FullReport);
+    } catch {
+      setError("Network error during deep scan.");
+    } finally {
+      setDeepScanning(false);
+    }
   };
 
   return (
@@ -313,7 +346,13 @@ export function ProfileDashboard({
                 <OverviewTab report={report} />
               </>
             )}
-            {activeTab === "repos" && <RepositoriesTab report={report} />}
+            {activeTab === "repos" && (
+              <RepositoriesTab
+                report={report}
+                onRequestDeepScan={handleDeepScanAll}
+                deepScanning={deepScanning}
+              />
+            )}
             {activeTab === "brand" && <BrandStudioTab />}
             {activeTab === "roadmap" && <RoadmapTab />}
           </div>

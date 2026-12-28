@@ -8,7 +8,10 @@ GitHub Analyzer is a Next.js 15 web application that analyzes any public GitHub 
 
 - **1000-Point Deterministic Recruiter-Signal Index**: Evaluates 4 independent, evidence-linked pillars (`Engineering Craft & Hygiene`, `Third-Party Validation & Collaboration`, `Flagship System Depth & Ownership`, `Recruiter Navigation & Cadence`) with zero LLM dependency, clickable proof links, a **Confidence** badge (`High`/`Medium`/`Low`), a click-triggered **Score Band Guide** with research disclaimer, and an `INSUFFICIENT_PUBLIC_DATA` state for sparse/private-work profiles.
 - **Domain-Fair Flagship Ranking (`src/lib/flagship-ranker.ts`)**: Filters out non-project repos (profile READMEs, portfolios, `*.github.io`, dotfiles, awesome lists, DSA/notes, sandboxes), shortlists the top 12 real projects (recency + care + soft pinned boost), and evaluates across **11 domains** (`Data Analytics / BI`, `ML / AI`, `Data Engineering / ETL`, `Full-Stack App`, `API / Backend`, `Frontend / UI`, `CLI / DevTool`, `Library / SDK`, `Systems / Infra`, `Mobile App`, `Automation / Other`) - using Gemini when available and a full deterministic fallback when unavailable. Surfaces close runners-up as **Near Flagship** repos.
-- **Clean, Validated URL Routing**: Pretty canonical routes (`/u/{username}`, `/u/{username}/repos`, `/u/{username}/brand`, `/u/{username}/roadmap`) with strict server-side validation, safe legacy redirect from `/dashboard?user=...&tab=...`, custom 404 page, and HTTP security headers.
+- **Clean, Validated URL Routing**: Pretty canonical routes (`/u/{username}`, `/u/{username}/repos`, `/u/{username}/repos/{repo}`, `/u/{username}/brand`, `/u/{username}/roadmap`) with strict server-side validation, safe legacy redirect from `/dashboard?user=...&tab=...`, custom 404 page, and HTTP security headers.
+- **Independent Repo Health Score & Full-Screen Audit**: Dedicated `/u/{username}/repos/{repo}` audit page scoring any repository `0-100` across documentation, tests/CI, reproducibility, standards, and maintenance (with domain-fair Data/ML vs Software weights) plus an optional Gemini-enhanced critique with bounded `±5` qualitative context and deterministic fallback.
+- **User-Token Deep Scan All Repos**: Adding your own read-only GitHub PAT in **Settings** unlocks an explicit **Deep Scan All Repos** button (inspects up to 30 non-flagship repos in batches of 5) without consuming server API quota.
+- **Two-Tier In-Session Caching**: Primary in-memory `Map` + `sessionStorage` backup keeps navigation between Overview, Repositories, and Repo Audit pages instant (15-minute TTL).
 - **Two-Mode GitHub Token Handling & Privacy Guards**: Public scans work with optional server `GITHUB_TOKEN` or unauthenticated REST. Users can also add their own read-only GitHub PAT (`sessionStorage`, `cache: "no-store"`) and optional Gemini API key (`localStorage`) in **Settings** for higher rate limits, full GraphQL contribution history, and extra privacy (cross-user private repos are strictly stripped).
 - **Light / Dark / System Default Theme**: Smooth theme switcher persisted in `localStorage` with an anti-flash init script.
 - **Optional AI Recruiter Brief (`gemini-3.5-flash-lite`)**: Generates evidence-first qualitative summaries with retry-with-backoff on transient `503`/`429` spikes. Never invents numeric scores, and hides raw API errors behind a clean fallback message.
@@ -56,7 +59,7 @@ Open [http://localhost:3000](http://localhost:3000) and enter any GitHub usernam
 
 ```bash
 npx tsc --noEmit
-node --test tests/recruiter-score.test.mts tests/flagship-and-routes.test.mts
+node --test tests/recruiter-score.test.mts tests/flagship-and-routes.test.mts tests/repo-score.test.mts tests/repo-audit-ai.test.mts
 npm run lint
 npm run build
 ```

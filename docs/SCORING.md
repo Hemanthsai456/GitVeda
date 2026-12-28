@@ -50,3 +50,14 @@ Before Pillar 1 & Pillar 3 inspection, `src/lib/github.ts` and `src/lib/flagship
 1. **Non-Project Filtering (`isNonProjectRepo`)**: Excludes profile READMEs (`username/username`), `.github`, `*.github.io`, portfolios (including `profile.blog === repo.homepage`), dotfiles, awesome lists, notes, DSA/practice repos, and tiny/language-less stubs.
 2. **Top-12 Shortlist (`buildFlagshipShortlist`)**: Balances care/packaging (README depth, description, topics, live URL, OSI license, language), **recency** (so strong new builds are never buried), a low-capped lifespan (`8 pts`), and a **soft `+12` pinned-repo boost**.
 3. **Iteration 1 (Gemini Semantic Ranking)** / **Iteration 2 (Deterministic Fallback)**: Evaluates each project according to **its own domain** across 11 types (`Data Analytics / BI`, `ML / AI`, `Data Engineering / ETL`, `Full-Stack App`, `API / Backend`, `Frontend / UI`, `CLI / DevTool`, `Library / SDK`, `Systems / Infra`, `Mobile App`, `Automation / Other`), with a soft penalty for obvious tutorials/clones (`todo-app`, `calculator`, `netflix-clone`, default starter READMEs).
+   - When Gemini is available, it inspects the **full shortlist** (up to 12 repos) and surfaces up to 2 sleeper repos outside the deterministic Top 6 as **`Gemini Pick`** badges while keeping the Top 6 feeding the 1000-pt RSI deterministic and stable.
+
+---
+
+## Independent Single-Repository Health Score (`0–100`)
+
+Computed in `src/lib/repo-score.ts` (`computeRepoScore`) and displayed on both Repositories cards and the full-screen `/u/{username}/repos/{repo}` audit page. It is intentionally independent of stars, forks, followers, and external PRs.
+
+- **Software Weighting:** Documentation & Clarity (`25`), Testing & Automation (`30`), Reproducibility & Standards (`25`), Architecture & Maintenance (`20`).
+- **Data / ML Weighting:** Documentation & Clarity (`35`), Testing & Automation (`15`), Reproducibility & Standards (`30`), Architecture & Maintenance (`20`).
+- **Optional Gemini Enhancement (`src/lib/repo-audit-ai.ts`):** When a Gemini API key is available, adds a structured AI critique (verdict, strengths, gaps, tailored action plan) plus a bounded qualitative `scoreAdjustment` (`-5` to `+5` pts max), displayed transparently as `Base X ±Y AI = Z/100`. Falls back cleanly to the deterministic score if Gemini fails or is absent.

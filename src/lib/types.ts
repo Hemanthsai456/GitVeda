@@ -48,6 +48,7 @@ export type ProjectDomainType =
 export interface FlagshipMeta {
   tier: "primary" | "secondary";
   source: "gemini" | "deterministic";
+  aiPick?: boolean;
   projectType: ProjectDomainType;
   projectScale:
     | "Production-Scale"
@@ -195,6 +196,8 @@ export interface GitHubData {
   commitActivity: { week: string; commits: number }[];
   flagshipInspections?: FlagshipRepoInspection[];
   secondaryFlagships?: SecondaryFlagship[];
+  deepScannedInspections?: FlagshipRepoInspection[];
+  deepScanComplete?: boolean;
   collaboration?: CollaborationSignals;
   profileReadme?: ProfileReadmeAnalysis;
   contributionWindow?: ContributionWindow;

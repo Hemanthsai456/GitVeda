@@ -38,6 +38,7 @@ export interface FetchGitHubOptions {
   userToken?: string;
   includePrivateAggregate?: boolean;
   geminiApiKey?: string;
+  deepScanAllRepos?: boolean;
 }
 
 const GH_USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
@@ -967,22 +968,20 @@ export async function fetchGitHubData(
     12,
   );
 
-  // Keep flagship selection 100% deterministic so the 1000-pt RSI never
-  // fluctuates between runs due to LLM non-determinism. When a Gemini key is
-  // available, enrich metadata (domain/scale/summary) for the shortlisted repos
-  // without swapping which Top 6 repos feed the deterministic score.
+  // Keep flagship Top 6 selection 100% deterministic so the 1000-pt RSI never
+  // fluctuates between runs. When a Gemini key is available, run Gemini over
+  // the FULL shortlist to enrich metadata and surface up to 2 "Gemini Pick"
+  // sleeper repos in secondaryFlagships without destabilizing the profile score.
   const deterministicRanking = rankFlagshipsDeterministic(shortlist);
   let flagshipRanking = deterministicRanking;
 
   if (options.geminiApiKey?.trim()) {
-    const geminiEnriched = await rankFlagshipsWithGemini(
-      shortlist.filter((c) =>
-        deterministicRanking.primaryRepos.some((p) => p.full_name === c.repo.full_name),
-      ),
+    const geminiFull = await rankFlagshipsWithGemini(
+      shortlist,
       options.geminiApiKey.trim(),
     );
     const mergedMeta = new Map(deterministicRanking.primaryMeta);
-    for (const [fullName, gMeta] of geminiEnriched.primaryMeta.entries()) {
+    for (const [fullName, gMeta] of geminiFull.primaryMeta.entries()) {
       const baseMeta = mergedMeta.get(fullName);
       if (baseMeta) {
         mergedMeta.set(fullName, {
@@ -996,11 +995,48 @@ export async function fetchGitHubData(
         });
       }
     }
+
+    const detPrimarySet = new Set(
+      deterministicRanking.primaryRepos.map((p) => p.full_name),
+    );
+    const mergedSecondary = [...deterministicRanking.secondaryFlagships];
+    const seenSecondary = new Set(mergedSecondary.map((s) => s.full_name));
+
+    if (geminiFull.source === "gemini") {
+      let aiPicksAdded = 0;
+      for (const gRepo of geminiFull.primaryRepos) {
+        if (aiPicksAdded >= 2) break;
+        if (detPrimarySet.has(gRepo.full_name)) continue;
+        const gMeta = geminiFull.primaryMeta.get(gRepo.full_name);
+        if (!gMeta || gMeta.originality === "Likely Tutorial/Clone") continue;
+        if (seenSecondary.has(gRepo.full_name)) {
+          const existingIdx = mergedSecondary.findIndex(
+            (s) => s.full_name === gRepo.full_name,
+          );
+          if (existingIdx >= 0) {
+            mergedSecondary[existingIdx] = {
+              ...mergedSecondary[existingIdx],
+              meta: { ...gMeta, tier: "secondary", source: "gemini", aiPick: true },
+            };
+          }
+        } else {
+          mergedSecondary.unshift({
+            name: gRepo.name,
+            full_name: gRepo.full_name,
+            html_url: gRepo.html_url,
+            meta: { ...gMeta, tier: "secondary", source: "gemini", aiPick: true },
+          });
+          seenSecondary.add(gRepo.full_name);
+        }
+        aiPicksAdded++;
+      }
+    }
+
     flagshipRanking = {
       primaryRepos: deterministicRanking.primaryRepos,
       primaryMeta: mergedMeta,
-      secondaryFlagships: deterministicRanking.secondaryFlagships,
-      source: geminiEnriched.source,
+      secondaryFlagships: mergedSecondary,
+      source: geminiFull.source,
     };
   }
 
@@ -1019,6 +1055,53 @@ export async function fetchGitHubData(
       ),
     ),
   );
+
+  // Strict user-token-only guard: deep scan non-flagship repos ONLY when the
+  // caller supplied their own personal GitHub token and opted in.
+  const deepScannedInspections: FlagshipRepoInspection[] = [];
+  let deepScanComplete = false;
+  if (useUserToken && options.deepScanAllRepos) {
+    const primaryNames = new Set(
+      flagshipRanking.primaryRepos.map((r) => r.full_name),
+    );
+    const nonFlagshipRepos = repos
+      .filter((r) => !primaryNames.has(r.full_name))
+      .slice(0, 30);
+
+    const DEEP_BATCH = 5;
+    for (let i = 0; i < nonFlagshipRepos.length; i += DEEP_BATCH) {
+      const batch = nonFlagshipRepos.slice(i, i + DEEP_BATCH);
+      const batchResults = await Promise.all(
+        batch.map((r) => {
+          const readmeText = fullReadmeMap.get(r.full_name) ?? null;
+          const readmeClean = stripBadgesAndComments(readmeText);
+          const candidate: ShortlistCandidate = {
+            repo: r,
+            baseScore: 50,
+            readmeClean,
+            isLikelyClone: isLikelyTutorialOrClone(r, readmeClean),
+          };
+          const meta = rankFlagshipsDeterministic([candidate]).primaryMeta.get(
+            r.full_name,
+          );
+          return inspectFlagshipRepo(
+            r,
+            username,
+            readmeText,
+            headers,
+            true,
+            false,
+            meta,
+          );
+        }),
+      );
+      if (batchResults.some((x) => x.rateLimited)) {
+        rateLimitedPartial = true;
+      }
+      deepScannedInspections.push(...batchResults.map((x) => x.inspection));
+    }
+    deepScanComplete = true;
+  }
 
   if (collabResult.rateLimited || flagshipResults.some((x) => x.rateLimited)) {
     rateLimitedPartial = true;
@@ -1080,6 +1163,9 @@ export async function fetchGitHubData(
     commitActivity,
     flagshipInspections: flagshipResults.map((x) => x.inspection),
     secondaryFlagships: flagshipRanking.secondaryFlagships,
+    ...(deepScanComplete
+      ? { deepScannedInspections, deepScanComplete: true }
+      : {}),
     collaboration: collabResult.collaboration,
     profileReadme,
     contributionWindow,

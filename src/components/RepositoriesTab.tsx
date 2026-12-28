@@ -16,14 +16,18 @@ import {
   GitFork,
   Globe,
   Layers,
+  Loader2,
   Search,
   ShieldCheck,
+  Sparkles,
   Star,
   Workflow,
 } from "lucide-react";
 
 interface RepositoriesTabProps {
   report: FullReport;
+  onRequestDeepScan?: () => void;
+  deepScanning?: boolean;
 }
 
 type RepoFilterMode = "all" | "flagship" | "hygiene" | "no-readme";
@@ -38,17 +42,23 @@ const LANG_COLORS = [
   "bg-teal-400",
 ];
 
-export function RepositoriesTab({ report }: RepositoriesTabProps) {
+export function RepositoriesTab({
+  report,
+  onRequestDeepScan,
+  deepScanning = false,
+}: RepositoriesTabProps) {
   const { github, ai } = report;
   const [filter, setFilter] = useState("");
   const [mode, setMode] = useState<RepoFilterMode>("all");
   const [sortBy, setSortBy] = useState<RepoSortMode>("flagship");
   const [domainFilter, setDomainFilter] = useState<string>("all");
   const [hasUserKey, setHasUserKey] = useState(false);
+  const [hasUserGitHubToken, setHasUserGitHubToken] = useState(false);
 
   useEffect(() => {
     const sync = () => {
       const s = loadClientSettings();
+      setHasUserGitHubToken(Boolean(s.githubToken.trim()));
       setHasUserKey(Boolean(s.githubToken.trim() || s.geminiApiKey.trim()));
     };
     sync();
@@ -59,6 +69,10 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
   const flagships = useMemo(
     () => github.flagshipInspections ?? [],
     [github.flagshipInspections],
+  );
+  const deepScanned = useMemo(
+    () => github.deepScannedInspections ?? [],
+    [github.deepScannedInspections],
   );
   const secondaryFlagships = useMemo(
     () => github.secondaryFlagships ?? [],
@@ -73,6 +87,13 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
     () => new Map<string, FlagshipRepoInspection>(flagships.map((f) => [f.full_name, f])),
     [flagships],
   );
+  const allInspectionMap = useMemo(() => {
+    const map = new Map<string, FlagshipRepoInspection>(
+      deepScanned.map((d) => [d.full_name, d]),
+    );
+    for (const f of flagships) map.set(f.full_name, f);
+    return map;
+  }, [flagships, deepScanned]);
   const flagshipRankMap = useMemo(
     () => new Map<string, number>(flagships.map((f, idx) => [f.full_name, idx])),
     [flagships],
@@ -118,7 +139,8 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
       const sec = secondaryMap.get(r.full_name)?.item;
       const meta = insp?.meta ?? sec?.meta;
       if (mode === "flagship" && !insp && !sec) return false;
-      if (mode === "hygiene" && !(insp && (insp.hasTests || insp.hasCI))) return false;
+      const anyInsp = allInspectionMap.get(r.full_name);
+      if (mode === "hygiene" && !(anyInsp && (anyInsp.hasTests || anyInsp.hasCI))) return false;
       if (mode === "no-readme" && r.has_readme) return false;
       if (domainFilter !== "all" && meta?.projectType !== domainFilter) return false;
 
@@ -149,7 +171,7 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
       if (sortBy === "size") return b.size - a.size;
       return new Date(b.pushed_at).getTime() - new Date(a.pushed_at).getTime();
     });
-  }, [github.repos, inspectionMap, flagshipRankMap, secondaryMap, filter, mode, domainFilter, sortBy]);
+  }, [github.repos, inspectionMap, allInspectionMap, flagshipRankMap, secondaryMap, filter, mode, domainFilter, sortBy]);
 
   return (
     <div className="space-y-6">
@@ -358,32 +380,64 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
           </div>
         </div>
 
-        {/* Filter Pills */}
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          {(
-            [
-              { id: "all", label: `All (${github.repos.length})` },
-              { id: "flagship", label: `Flagship (${flagships.length}${secondaryFlagships.length > 0 ? `+${secondaryFlagships.length}` : ""})` },
-              { id: "hygiene", label: "Has Tests / CI" },
-              { id: "no-readme", label: `No README (${github.repos.length - readmeCount})` },
-            ] as const
-          ).map((pill) => {
-            const active = mode === pill.id;
-            return (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => setMode(pill.id)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-emerald-500 text-zinc-950"
-                    : "border border-zinc-800 bg-zinc-900/70 text-zinc-300 hover:border-zinc-700 hover:text-white"
-                }`}
-              >
-                {pill.label}
-              </button>
-            );
-          })}
+        {/* Filter Pills + User-Token Deep Scan Control */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "all", label: `All (${github.repos.length})` },
+                { id: "flagship", label: `Flagship (${flagships.length}${secondaryFlagships.length > 0 ? `+${secondaryFlagships.length}` : ""})` },
+                { id: "hygiene", label: "Has Tests / CI" },
+                { id: "no-readme", label: `No README (${github.repos.length - readmeCount})` },
+              ] as const
+            ).map((pill) => {
+              const active = mode === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setMode(pill.id)}
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-emerald-500 text-zinc-950"
+                      : "border border-zinc-800 bg-zinc-900/70 text-zinc-300 hover:border-zinc-700 hover:text-white"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {github.deepScanComplete ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Deep Scan Complete ({flagships.length + deepScanned.length} inspected)
+            </span>
+          ) : hasUserGitHubToken && onRequestDeepScan ? (
+            <button
+              type="button"
+              onClick={onRequestDeepScan}
+              disabled={deepScanning}
+              className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/35 bg-violet-500/10 px-3 py-1 text-xs font-medium text-violet-300 transition-colors hover:bg-violet-500/20 disabled:opacity-60"
+            >
+              {deepScanning ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Deep Scanning...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Deep Scan All Repos
+                </>
+              )}
+            </button>
+          ) : (
+            <span className="text-[11px] text-zinc-400">
+              Add your GitHub token in Settings to deep-scan all repos.
+            </span>
+          )}
         </div>
 
         {displayedRepos.length === 0 ? (
@@ -405,11 +459,12 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
           <div className="grid gap-4 md:grid-cols-2">
             {displayedRepos.map((repo) => {
               const rating = aiRatingsMap.get(repo.name.toLowerCase());
-              const insp = inspectionMap.get(repo.full_name);
+              const flagshipInsp = inspectionMap.get(repo.full_name);
+              const insp = allInspectionMap.get(repo.full_name);
               const flagshipRank = flagshipRankMap.get(repo.full_name);
               const repoHealth = insp ? computeRepoScore(repo, insp) : null;
               const secondary = secondaryMap.get(repo.full_name)?.item;
-              const meta = insp?.meta ?? secondary?.meta;
+              const meta = flagshipInsp?.meta ?? secondary?.meta ?? insp?.meta;
               const updatedLabel = new Date(repo.pushed_at).toLocaleDateString(undefined, {
                 month: "short",
                 year: "numeric",
@@ -438,25 +493,30 @@ export function RepositoriesTab({ report }: RepositoriesTabProps) {
                           <span className="truncate">{repo.name}</span>
                           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                         </a>
-                        {insp && (
-                          <>
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
-                              <ShieldCheck className="h-3 w-3" />
-                              Flagship{flagshipRank !== undefined ? ` #${flagshipRank + 1}` : ""}
-                            </span>
-                            {repoHealth && (
-                              <span
-                                title="Independent 0-100 Repo Health Score (docs, tests, CI, standards, maintenance)"
-                                className="inline-flex shrink-0 items-center rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-200"
-                              >
-                                Health {repoHealth.total}/100
-                              </span>
-                            )}
-                          </>
+                        {flagshipInsp && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                            <ShieldCheck className="h-3 w-3" />
+                            Flagship{flagshipRank !== undefined ? ` #${flagshipRank + 1}` : ""}
+                          </span>
                         )}
-                        {!insp && secondary && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-sky-300">
-                            Near Flagship
+                        {!flagshipInsp && secondary && (
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${
+                              secondary.meta.aiPick
+                                ? "border-violet-500/35 bg-violet-500/10 text-violet-300"
+                                : "border-sky-500/30 bg-sky-500/10 text-sky-300"
+                            }`}
+                          >
+                            {secondary.meta.aiPick && <Sparkles className="h-3 w-3" />}
+                            {secondary.meta.aiPick ? "Gemini Pick" : "Near Flagship"}
+                          </span>
+                        )}
+                        {insp && repoHealth && (
+                          <span
+                            title="Independent 0-100 Repo Health Score (docs, tests, CI, standards, maintenance)"
+                            className="inline-flex shrink-0 items-center rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-200"
+                          >
+                            Health {repoHealth.total}/100
                           </span>
                         )}
                       </div>
