@@ -9,12 +9,15 @@ import { computeRepoScore } from "@/lib/repo-score";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 import { Navbar, type NavTabId } from "@/components/Navbar";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
+  BadgeCheck,
   CheckCircle2,
   ExternalLink,
   GitFork,
   Globe,
+  Layers,
   Loader2,
   ShieldCheck,
   Sparkles,
@@ -157,6 +160,24 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
                       </span>
                       <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2.5 py-0.5 text-[10px] font-medium text-zinc-300">
                         {data.inspection.meta.projectScale}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-medium ${
+                          data.inspection.meta.originality === "Original Build"
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                            : data.inspection.meta.originality === "Customized Template"
+                              ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
+                              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                        }`}
+                      >
+                        {data.inspection.meta.originality === "Original Build" ? (
+                          <BadgeCheck className="h-3 w-3" />
+                        ) : data.inspection.meta.originality === "Customized Template" ? (
+                          <Layers className="h-3 w-3" />
+                        ) : (
+                          <AlertTriangle className="h-3 w-3" />
+                        )}
+                        {data.inspection.meta.originality}
                       </span>
                     </>
                   )}
@@ -338,38 +359,6 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
                       </span>
                     </div>
                   ))}
-                </div>
-              </div>
-            )}
-
-            {/* Selection Reasoning */}
-            {data.inspection.meta && (
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    Value Signal
-                  </span>
-                  <div className="mt-1.5 text-sm font-semibold text-white">
-                    {data.inspection.meta.valueSignal}
-                  </div>
-                </div>
-                <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    Originality
-                  </span>
-                  <div className="mt-1.5 text-sm font-semibold text-white">
-                    {data.inspection.meta.originality}
-                  </div>
-                </div>
-                <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    Ranking Source
-                  </span>
-                  <div className="mt-1.5 text-sm font-semibold text-white">
-                    {data.inspection.meta.source === "gemini"
-                      ? "Gemini + Rules"
-                      : "Deterministic Rules"}
-                  </div>
                 </div>
               </div>
             )}
