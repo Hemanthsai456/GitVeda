@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
+import { loadCookieConsent } from "@/lib/cookie-consent";
 
 type ThemeMode = "light" | "dark" | "system";
 
@@ -37,7 +38,10 @@ export function ThemeToggle() {
 
   const selectMode = (next: ThemeMode) => {
     setMode(next);
-    window.localStorage.setItem(STORAGE_KEY, next);
+    const consent = loadCookieConsent();
+    if (!consent || consent.preferences) {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    }
     applyTheme(next);
   };
 

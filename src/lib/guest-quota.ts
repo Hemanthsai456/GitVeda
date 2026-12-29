@@ -20,10 +20,17 @@ export interface GuestQuotaStatus {
 
 // Ephemeral fallback strictly for local dev when AUTH_SECRET is not set.
 let devFallbackSecret: string | null = null;
+let warnedMissingSecret = false;
 
 export function getSigningSecret(): string {
   const configured = process.env.AUTH_SECRET?.trim();
   if (configured) return configured;
+  if (process.env.NODE_ENV === "production" && !warnedMissingSecret) {
+    warnedMissingSecret = true;
+    console.warn(
+      "[auth] AUTH_SECRET is not set in production. Signed cookies will reset across cold starts; set AUTH_SECRET in your environment variables.",
+    );
+  }
   if (!devFallbackSecret) {
     devFallbackSecret = randomBytes(32).toString("hex");
   }

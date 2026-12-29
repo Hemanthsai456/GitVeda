@@ -1,3 +1,5 @@
+import { loadCookieConsent } from "./cookie-consent";
+
 const CACHE_PREFIX = "ga_cache_v1:";
 const DEFAULT_TTL_MS = 15 * 60 * 1000; // 15 minutes per browser tab session
 
@@ -38,6 +40,8 @@ export function setSessionCache<T>(key: string, value: T, ttlMs = DEFAULT_TTL_MS
   memoryCache.set(key, entry);
 
   if (typeof window === "undefined") return;
+  const consent = loadCookieConsent();
+  if (consent && !consent.performance) return;
   try {
     window.sessionStorage.setItem(`${CACHE_PREFIX}${key}`, JSON.stringify(entry));
   } catch {

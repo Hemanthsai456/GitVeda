@@ -62,7 +62,14 @@ export async function GET(request: Request) {
     };
     if (!ghUser.id || !ghUser.login) return redirectError("invalid_user");
 
-    const destination = saved.returnTo?.startsWith("/") ? saved.returnTo : "/";
+    const rawReturnTo = saved.returnTo;
+    const destination =
+      rawReturnTo &&
+      rawReturnTo.startsWith("/") &&
+      !rawReturnTo.startsWith("//") &&
+      !rawReturnTo.includes("\\")
+        ? rawReturnTo
+        : "/";
     const response = NextResponse.redirect(`${url.origin}${destination}`);
     response.headers.append("Set-Cookie", buildClearOAuthStateSetCookie());
     response.headers.append(

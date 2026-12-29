@@ -20,10 +20,29 @@ export default function HomePage() {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [authErrorMsg, setAuthErrorMsg] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<{ login: string } | null>(null);
   const [authConfigured, setAuthConfigured] = useState(false);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("authError");
+    if (code) {
+      const messages: Record<string, string> = {
+        not_configured: "GitHub Sign-In is not configured on this deployment yet.",
+        invalid_state: "Sign-in session expired or could not be verified. Please try again.",
+        token_exchange_failed: "GitHub sign-in could not be completed. Please try again.",
+        missing_token: "GitHub did not return a valid sign-in token. Please try again.",
+        user_fetch_failed: "Could not read your GitHub profile identity. Please try again.",
+        invalid_user: "GitHub returned an incomplete profile. Please try again.",
+        oauth_error: "Something went wrong during GitHub sign-in. Please try again.",
+      };
+      setAuthErrorMsg(messages[code] ?? "GitHub sign-in failed. Please try again.");
+      // Remove query param so refreshing doesn't repeat the notice.
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, "", cleanUrl);
+    }
+
     let active = true;
     fetch("/api/auth/session")
       .then((r) => (r.ok ? r.json() : null))
@@ -99,6 +118,19 @@ export default function HomePage() {
               </a>
             </div>
           </div>
+
+          {authErrorMsg && (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+              <span>{authErrorMsg}</span>
+              <button
+                type="button"
+                onClick={() => setAuthErrorMsg(null)}
+                className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-white sm:whitespace-nowrap sm:text-[2.15rem] sm:leading-tight">
             Turn your GitHub into an{" "}
