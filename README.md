@@ -1,5 +1,7 @@
 # GitVeda - GitHub Profile Intelligence & Recruiter Audit
 
+**Live Website:** [https://gitveda.vercel.app](https://gitveda.vercel.app/)
+
 GitVeda is a Next.js 15 web application that analyzes any public GitHub profile to produce a **1000-point deterministic Recruiter-Signal Index**, domain-fair **Flagship & Near-Flagship repository ranking**, an **evidence-linked craft & collaboration audit**, and an **optional AI-modeled recruiter summary** (via Google Gemini 3.5 Flash Lite).
 
 ---
@@ -73,6 +75,7 @@ npm run build
 - [API Reference](docs/API.md) - Request/response contracts for `/api/analyze` and `/api/ideas`.
 - [Research & References](docs/REFERENCES.md) - Empirical papers, standards, and compliance sources behind the design.
 - [Implementation Steps](docs/IMPLEMENTATION_STEPS.md) - Completed step-by-step transition tracker.
+- [Production Notes & Backlog](docs/PRODUCTION_NOTES.md) - Future hardening, scaling, and optional polish items.
 
 ---
 
