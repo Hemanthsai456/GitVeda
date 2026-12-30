@@ -1,4 +1,4 @@
-import { parseGithubUrl } from "./github";
+import { parseGithubUrl } from "./github-url";
 import type { NavTabId } from "@/components/Navbar";
 
 export const VALID_TABS: readonly NavTabId[] = [

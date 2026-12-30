@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { parseGithubUrl } from "@/lib/github";
+import { parseGithubUrl } from "@/lib/github-url";
 import { profilePath } from "@/lib/routes";
 import {
   clearClientSettings,

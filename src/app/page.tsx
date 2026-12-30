@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { parseGithubUrl } from "@/lib/github";
+import { parseGithubUrl } from "@/lib/github-url";
 import { profilePath } from "@/lib/routes";
 import { Navbar } from "@/components/Navbar";
 import {

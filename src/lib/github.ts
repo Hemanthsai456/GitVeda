@@ -15,6 +15,8 @@ import type {
 } from "./types";
 import { computeRepoScore } from "./repo-score";
 import { runGeminiRepoAudit } from "./repo-audit-ai";
+import { analyzeProfileReadmeSafe, analyzeReadmeDepthSafe } from "./readme-safe";
+import { safeCheckLiveUrl } from "./url-safety";
 import {
   isLikelyTutorialOrClone,
   rankFlagshipsDeterministic,
@@ -41,64 +43,7 @@ export interface FetchGitHubOptions {
   deepScanAllRepos?: boolean;
 }
 
-const GH_USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
-
-const RESERVED_PATHS = new Set([
-  "about", "pricing", "features", "enterprise", "team", "topics", "trending",
-  "collections", "events", "marketplace", "explore", "settings", "notifications",
-  "new", "login", "logout", "join", "signup", "search", "issues", "pulls",
-  "watching", "stars", "dashboard", "organizations", "orgs", "site", "contact",
-  "security", "readme", "sponsors", "codespaces", "discussions",
-]);
-
-export type ParseResult =
-  | { ok: true; username: string }
-  | { ok: false; error: string };
-
-export function parseGithubUrl(input: string): ParseResult {
-  if (input == null) return { ok: false, error: "Enter a GitHub username or profile URL." };
-  let s = String(input).trim().replace(/^['"<\s]+|['">\s]+$/g, "");
-  if (!s) return { ok: false, error: "Enter a GitHub username or profile URL." };
-  if (s.startsWith("@")) s = s.slice(1);
-
-  let candidate = s;
-  const looksLikeUrl =
-    /^[a-z]+:\/\//i.test(s) || /^(www\.)?github\.com(\/|$)/i.test(s);
-
-  if (looksLikeUrl) {
-    const urlStr = /^[a-z]+:\/\//i.test(s) ? s : `https://${s}`;
-    let u: URL;
-    try {
-      u = new URL(urlStr);
-    } catch {
-      return { ok: false, error: "That doesn't look like a valid URL." };
-    }
-    const host = u.hostname.toLowerCase().replace(/^www\./, "");
-    if (host !== "github.com") {
-      return { ok: false, error: `Only github.com URLs are supported (got "${u.hostname}").` };
-    }
-    const segments = u.pathname.split("/").filter(Boolean);
-    if (segments.length === 0) {
-      return { ok: false, error: "URL is missing a username (e.g. github.com/octocat)." };
-    }
-    candidate = segments[0];
-  }
-
-  candidate = candidate.split(/[/?#]/)[0];
-  if (!candidate) return { ok: false, error: "Could not find a username in that input." };
-  if (candidate.length > 39) return { ok: false, error: "GitHub usernames are at most 39 characters." };
-  if (!GH_USERNAME_RE.test(candidate)) {
-    return {
-      ok: false,
-      error: "Invalid username - use letters, numbers, and single hyphens.",
-    };
-  }
-  if (RESERVED_PATHS.has(candidate.toLowerCase())) {
-    return { ok: false, error: `"${candidate}" is a reserved GitHub page, not a user profile.` };
-  }
-
-  return { ok: true, username: candidate };
-}
+export { parseGithubUrl, type ParseResult } from "./github-url";
 
 function buildFetchInit(headers: HeadersInit, useUserToken: boolean): RequestInit {
   // Never cache authenticated user-token responses on the server.
@@ -138,101 +83,11 @@ async function fetchRawReadme(fullName: string): Promise<string | null> {
 }
 
 function analyzeReadmeDepth(text: string | null): ReadmeDepth {
-  if (!text || text.trim().length === 0) {
-    return {
-      hasReadme: false,
-      length: 0,
-      hasOverview: false,
-      hasSetup: false,
-      hasEnvOrConfig: false,
-      hasUsageOrApi: false,
-      hasDemoOrVisuals: false,
-      scoreRatio: 0,
-    };
-  }
-
-  const lower = text.toLowerCase();
-  const hasOverview =
-    text.trim().length >= 180 &&
-    /(##?\s*(overview|about|architecture|features|what it does|introduction|design|summary))/i.test(text);
-  const hasSetup =
-    /(##?\s*(install|installation|setup|getting started|quick start|local development|run locally|running))/i.test(text) ||
-    /(npm install|pnpm install|yarn install|pip install|uv sync|cargo build|go build|docker compose)/i.test(lower);
-  const hasEnvOrConfig =
-    /(\.env|environment variable|api[_\s-]?key|configuration|config\.|settings)/i.test(lower);
-  const hasUsageOrApi =
-    /(##?\s*(usage|api|endpoints|examples|commands|cli|reference))/i.test(text) ||
-    /```[\s\S]{15,}```/.test(text);
-  const hasDemoOrVisuals =
-    /(!\[.*\]\(.*\)|<img\s|live demo|deployed at|demo:|https?:\/\/.*\.(vercel\.app|netlify\.app|render\.com|fly\.dev|railway\.app|github\.io))/i.test(text);
-
-  const checks = [hasOverview, hasSetup, hasEnvOrConfig, hasUsageOrApi, hasDemoOrVisuals];
-  const scoreRatio = checks.filter(Boolean).length / checks.length;
-
-  return {
-    hasReadme: true,
-    length: text.length,
-    hasOverview,
-    hasSetup,
-    hasEnvOrConfig,
-    hasUsageOrApi,
-    hasDemoOrVisuals,
-    scoreRatio,
-  };
+  return analyzeReadmeDepthSafe(text);
 }
 
 function analyzeProfileReadme(username: string, text: string | null): ProfileReadmeAnalysis {
-  if (!text || text.trim().length === 0) {
-    return {
-      exists: false,
-      url: null,
-      hasSummary: false,
-      hasStackSection: false,
-      hasProjectLinks: false,
-      hasLiveOrPortfolioLink: false,
-      badgeOnlyOrHeavy: false,
-      actionableScore: 0,
-    };
-  }
-
-  // Strip known decorative stat/trophy badge widgets before measuring substance.
-  const withoutDecorativeBadges = text
-    .replace(/!\[[^\]]*\]\([^)]*(github-readme-stats|streak-stats|komarev|github-profile-trophy|shields\.io|capsule-render|readme-typing-svg)[^)]*\)/gi, "")
-    .replace(/<img[^>]+(github-readme-stats|streak-stats|komarev|github-profile-trophy|shields\.io|capsule-render|readme-typing-svg)[^>]*>/gi, "")
-    .trim();
-
-  const badgeMatches =
-    text.match(/(github-readme-stats|streak-stats|komarev|github-profile-trophy|shields\.io|capsule-render|readme-typing-svg)/gi) ?? [];
-  const badgeOnlyOrHeavy = badgeMatches.length >= 4 && withoutDecorativeBadges.length < 180;
-
-  const hasSummary = withoutDecorativeBadges.length >= 120;
-  const hasStackSection =
-    /(tech stack|technologies|skills|languages|tools|frameworks|stack)/i.test(withoutDecorativeBadges);
-  const projectLinks =
-    withoutDecorativeBadges.match(new RegExp(`github\\.com/${username}/[A-Za-z0-9_.-]+`, "gi")) ?? [];
-  const hasProjectLinks = projectLinks.length >= 2;
-  const hasLiveOrPortfolioLink =
-    /(portfolio|website|blog|linkedin\.com|vercel\.app|netlify\.app|github\.io|live demo)/i.test(withoutDecorativeBadges);
-
-  const weights = [
-    hasSummary ? 0.3 : 0,
-    hasStackSection ? 0.2 : 0,
-    hasProjectLinks ? 0.3 : 0,
-    hasLiveOrPortfolioLink ? 0.2 : 0,
-  ];
-  const raw = weights.reduce((a, b) => a + b, 0);
-  const actionableScore = badgeOnlyOrHeavy ? Math.min(raw, 0.35) : raw;
-
-  return {
-    exists: true,
-    url: `https://github.com/${username}/${username}`,
-    hasSummary,
-    hasStackSection,
-    hasProjectLinks,
-    hasLiveOrPortfolioLink,
-    badgeOnlyOrHeavy,
-    actionableScore,
-  };
+  return analyzeProfileReadmeSafe(username, text);
 }
 
 function normalizeUrlForCompare(raw: string | null | undefined): string {
@@ -464,16 +319,7 @@ function analyzeTreePaths(paths: string[]) {
 }
 
 async function checkLiveUrl(url: string | null | undefined): Promise<boolean | null> {
-  if (!url || !/^https?:\/\//i.test(url)) return null;
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    const res = await fetch(url, { method: "HEAD", signal: controller.signal, redirect: "follow" });
-    clearTimeout(timer);
-    return res.status >= 200 && res.status < 400;
-  } catch {
-    return null;
-  }
+  return safeCheckLiveUrl(url);
 }
 
 async function inspectFlagshipRepo(

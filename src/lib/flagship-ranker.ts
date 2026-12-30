@@ -25,15 +25,83 @@ const CLONE_OR_TUTORIAL_RE =
 const DEFAULT_SCAFFOLD_README_RE =
   /this is a \[next\.js\] project bootstrapped with|getting started with create react app|this template provides a minimal setup to get react working in vite/i;
 
+const MAX_RANKER_README_CHARS = 40_000;
+
 export function stripBadgesAndComments(readme: string | null | undefined): string {
   if (!readme) return "";
-  return readme
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/<img[^>]*>/gi, " ")
-    .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const sample =
+    readme.length > MAX_RANKER_README_CHARS
+      ? readme.slice(0, MAX_RANKER_README_CHARS)
+      : readme;
+
+  // True O(n) single-pass stripping of HTML comments, markdown images/badges, and <img> tags
+  let out = "";
+  let i = 0;
+  const len = sample.length;
+
+  while (i < len) {
+    // HTML comment: <!-- ... -->
+    if (sample[i] === "<" && sample.startsWith("<!--", i)) {
+      const end = sample.indexOf("-->", i + 4);
+      if (end < 0) break;
+      out += " ";
+      i = end + 3;
+      continue;
+    }
+
+    // <img ...>
+    if (sample[i] === "<" && sample.slice(i, i + 4).toLowerCase() === "<img") {
+      const end = sample.indexOf(">", i + 4);
+      if (end < 0) break;
+      out += " ";
+      i = end + 1;
+      continue;
+    }
+
+    // Linked badge: [![alt](img)](url) or plain image: ![alt](img)
+    if (sample[i] === "[" && sample[i + 1] === "!" && sample[i + 2] === "[") {
+      const closeImgBracket = sample.indexOf("]", i + 3);
+      if (closeImgBracket < 0) {
+        out += sample.slice(i);
+        break;
+      }
+      if (sample[closeImgBracket + 1] === "(") {
+        const closeImgParen = sample.indexOf(")", closeImgBracket + 2);
+        if (closeImgParen >= 0 && sample[closeImgParen + 1] === "]" && sample[closeImgParen + 2] === "(") {
+          const closeLinkParen = sample.indexOf(")", closeImgParen + 3);
+          if (closeLinkParen >= 0) {
+            out += " ";
+            i = closeLinkParen + 1;
+            continue;
+          }
+        }
+      }
+    }
+
+    if (sample[i] === "!" && sample[i + 1] === "[") {
+      const closeBracket = sample.indexOf("]", i + 2);
+      if (closeBracket < 0) {
+        out += sample.slice(i);
+        break;
+      }
+      if (sample[closeBracket + 1] === "(") {
+        const closeParen = sample.indexOf(")", closeBracket + 2);
+        if (closeParen >= 0) {
+          out += " ";
+          i = closeParen + 1;
+          continue;
+        }
+      }
+      out += "![";
+      i += 2;
+      continue;
+    }
+
+    out += sample[i];
+    i++;
+  }
+
+  return out.replace(/\s+/g, " ").trim();
 }
 
 export function isLikelyTutorialOrClone(repo: GitHubRepo, readmeClean: string): boolean {

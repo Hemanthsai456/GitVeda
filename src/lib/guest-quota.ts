@@ -45,7 +45,12 @@ export function parseCookieHeader(header: string | null): Record<string, string>
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    if (key) cookies[key] = decodeURIComponent(val);
+    if (!key) continue;
+    try {
+      cookies[key] = decodeURIComponent(val);
+    } catch {
+      // Skip malformed percent-encoded cookie values instead of throwing URIError (500).
+    }
   }
   return cookies;
 }

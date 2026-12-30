@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FullReport } from "@/lib/types";
-import { parseGithubUrl } from "@/lib/github";
+import { parseGithubUrl } from "@/lib/github-url";
 import { profilePath } from "@/lib/routes";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 import { clearAllSessionCache, getSessionCache, setSessionCache } from "@/lib/session-cache";

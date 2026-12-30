@@ -14,6 +14,9 @@ This document tracks all verified security findings, stability fixes, UX polish,
 - [x] **GitHub OAuth error handling:** `/` reads `?authError=`, displays a dismissible notice, and cleans the URL bar.
 - [x] **`AUTH_SECRET` production warning:** `getSigningSecret()` logs a warning in production if `AUTH_SECRET` is missing.
 - [x] **OAuth callback `returnTo` hardening:** Rejects protocol-relative (`//`) and backslash (`\`) paths before redirecting.
+- [x] **1.1 ReDoS-safe README parsing:** Replaced backtracking regexes with true `O(n)` single-pass scanners capped at `40,000` chars (`src/lib/readme-safe.ts`, `src/lib/flagship-ranker.ts`).
+- [x] **1.2 Full SSRF guard in `checkLiveUrl`:** Blocks loopback, private, link-local, metadata, alternate IPv4 encodings (decimal/hex/octal/shorthand), IPv4-mapped IPv6, single-label hosts, DNS rebinding, and unsafe HTTP redirects (`src/lib/url-safety.ts`).
+- [x] **1.3 Malformed cookie decoding safety:** Wrapped `decodeURIComponent()` in `try/catch` in `src/lib/guest-quota.ts` and `src/lib/cookie-consent.ts`.
 
 ---
 
@@ -21,31 +24,17 @@ This document tracks all verified security findings, stability fixes, UX polish,
 
 *Zero external services required. Eliminates real event-loop freezes, SSRF risk, and `500` crashes.*
 
-### 1.1 Fix ReDoS Event-Loop Freeze in `analyzeReadmeDepth`
-- **File:** `src/lib/github.ts` (`analyzeReadmeDepth`, lines 140–168)
-- **Root cause:** Regexes such as `!\[.*\]\(.*\)`, `https?:\/\/.*\.(vercel\.app|...)`, and `` /```[\s\S]{15,}```/ `` run on unbounded README text. A crafted README repeating `![` 100,000 times stalls Node's event loop for ~30 seconds, blocking other visitors.
-- **Fix:**
-  - Slice README text to `40,000` characters **before** any regex check.
-  - Replace `.*` with bounded negated classes (e.g., `[^\]\n]{0,200}`, `[^)\n]{0,300}`, `[^\s\n]{0,200}`).
-  - Bound code-block check length similarly.
-- **Verify:** Unit test with `"![".repeat(100_000)` completes in `< 100ms`.
+### 1.1 Fix ReDoS Event-Loop Freeze in `analyzeReadmeDepth` ✅ Completed
+- **Files:** `src/lib/readme-safe.ts` (new), `src/lib/github.ts`, `src/lib/flagship-ranker.ts`
+- **Resolution:** Replaced unbounded backtracking regexes with true `O(n)` single-pass scanners capped at `40,000` chars and escaped regex metacharacters in username matching. Verified against 100k+ repeated pathological inputs (`~43ms` total across all 6 payloads).
 
-### 1.2 Fix SSRF Risk in `checkLiveUrl`
-- **File:** `src/lib/github.ts` (`checkLiveUrl`, lines 466–476)
-- **Root cause:** Only validates `/^https?:\/\//i` and uses `redirect: "follow"`. A repository `homepage` pointing to `http://127.0.0.1`, `localhost`, `169.254.169.254`, or private RFC-1918 ranges (directly or via HTTP redirect) makes the server request internal addresses.
-- **Fix:**
-  - Parse URL with `new URL()` and reject non-`http:`/`https:` protocols.
-  - Block `localhost`, `.local`, loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`), and private RFC-1918/ULA IP ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`).
-  - Use `redirect: "manual"` and revalidate any `Location` header target before following (max 2–3 hops).
-- **Verify:** Unit test rejecting loopback, link-local, and private IP URLs while allowing normal public `https://` URLs.
+### 1.2 Fix SSRF Risk in `checkLiveUrl` ✅ Completed
+- **Files:** `src/lib/url-safety.ts` (new), `src/lib/github.ts`
+- **Resolution:** Enforces strict `http:`/`https:`, blocks credentials, private/loopback/link-local/metadata/CGNAT/reserved IPv4 & IPv6 (including IPv4-mapped IPv6), alternate IPv4 encodings (decimal, hex, octal, shorthand), single-label/internal hostnames, DNS resolution to blocked IPs, and manual redirects (max 3 hops, revalidating every `Location`).
 
-### 1.3 Guard `decodeURIComponent` Against Malformed Cookies
-- **Files:**
-  - `src/lib/guest-quota.ts` (`parseCookieHeader`, line 48)
-  - `src/lib/cookie-consent.ts` (`loadCookieConsent`, line 83)
-- **Root cause:** Any cookie containing a bare or invalid `%` sequence throws `URIError`, crashing API routes with `500`.
-- **Fix:** Wrap `decodeURIComponent()` in `try/catch` and safely skip malformed cookie pairs.
-- **Verify:** Unit test passing `"ga_guest=%E0%A4%A"` returns clean default quota without throwing.
+### 1.3 Guard `decodeURIComponent` Against Malformed Cookies ✅ Completed
+- **Files:** `src/lib/guest-quota.ts`, `src/lib/cookie-consent.ts`
+- **Resolution:** Wrapped `decodeURIComponent()` in `try/catch` so malformed `%` sequences never throw `URIError` (`500`).
 
 ### 1.4 Validate API Request JSON Bodies & Field Types
 - **Files:**

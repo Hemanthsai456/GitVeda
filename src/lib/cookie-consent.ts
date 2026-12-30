@@ -80,7 +80,13 @@ export function loadCookieConsent(): CookieConsentState | null {
       .map((p) => p.trim())
       .find((p) => p.startsWith(`${CONSENT_COOKIE_NAME}=`));
     if (!match) return null;
-    const raw = decodeURIComponent(match.slice(CONSENT_COOKIE_NAME.length + 1));
+    const rawValue = match.slice(CONSENT_COOKIE_NAME.length + 1);
+    let raw: string;
+    try {
+      raw = decodeURIComponent(rawValue);
+    } catch {
+      return null;
+    }
     const parsed = JSON.parse(raw) as CookieConsentState;
     if (!parsed || !parsed.mode) return null;
     return parsed;
