@@ -5,7 +5,7 @@ interface LegacyDashboardProps {
   searchParams: Promise<{ user?: string; tab?: string }>;
 }
 
-// Safely redirect legacy /dashboard?user=...&tab=... links to clean /u/{username}/{tab} routes.
+// Safely redirect legacy /dashboard?user=...&tab=... links to clean /m/{username}/{tab} routes.
 export default async function LegacyDashboardRedirect({
   searchParams,
 }: LegacyDashboardProps) {

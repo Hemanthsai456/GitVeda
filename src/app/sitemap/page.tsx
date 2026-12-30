@@ -13,19 +13,19 @@ const SITEMAP_GROUPS = [
     title: "Core Pages",
     links: [
       { href: "/", label: "Home & Profile Search", desc: "Analyze any public GitHub profile." },
-      { href: "/u/Hemanthsai456", label: "Sample Profile Overview", desc: "Example 1000-pt Recruiter-Signal Index report." },
-      { href: "/u/Hemanthsai456/repos", label: "Sample Repositories Tab", desc: "Flagship ranking, Hygiene Summary, export & filters." },
-      { href: "/u/shadcn", label: "Try @shadcn", desc: "Example open-source maintainer profile." },
+      { href: "/m/Hemanthsai456", label: "Sample Profile Overview", desc: "Example 1000-pt Recruiter-Signal Index report." },
+      { href: "/m/Hemanthsai456/repos", label: "Sample Repositories Tab", desc: "Flagship ranking, Hygiene Summary, export & filters." },
+      { href: "/m/shadcn", label: "Try @shadcn", desc: "Example open-source maintainer profile." },
     ],
   },
   {
     title: "Dynamic Profile Routes",
     links: [
-      { href: "/u/octocat", label: "/u/[username]", desc: "Overview, 1000-pt RSI score, 4 pillars & PDF export." },
-      { href: "/u/octocat/repos", label: "/u/[username]/repos", desc: "All repositories, Health Score sort, Markdown/CSV export." },
-      { href: "/u/octocat/repos/Hello-World", label: "/u/[username]/repos/[repo]", desc: "Full-screen single-repository audit page." },
-      { href: "/u/octocat/brand", label: "/u/[username]/brand", desc: "Brand Studio (in development)." },
-      { href: "/u/octocat/roadmap", label: "/u/[username]/roadmap", desc: "Roadmap & Project Ideas (in development)." },
+      { href: "/m/octocat", label: "/m/[username]", desc: "Overview, 1000-pt RSI score, 4 pillars & PDF export." },
+      { href: "/m/octocat/repos", label: "/m/[username]/repos", desc: "All repositories, Health Score sort, Markdown/CSV export." },
+      { href: "/m/octocat/repos/Hello-World", label: "/m/[username]/repos/[repo]", desc: "Full-screen single-repository audit page." },
+      { href: "/m/octocat/brand", label: "/m/[username]/brand", desc: "Brand Studio (in development)." },
+      { href: "/m/octocat/roadmap", label: "/m/[username]/roadmap", desc: "Roadmap & Project Ideas (in development)." },
     ],
   },
   {

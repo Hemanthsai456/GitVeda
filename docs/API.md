@@ -1,6 +1,6 @@
 # API Reference
 
-GitVeda exposes three Next.js App Router API endpoints under `src/app/api/`.
+GitVeda exposes two core Next.js App Router API endpoints (`POST /api/analyze`, `POST /api/repo-audit`) plus `/api/auth/*` routes under `src/app/api/`.
 
 ---
 
@@ -41,7 +41,7 @@ Fetches a user's public GitHub profile, contributing forks, flagship repo inspec
 
 ## `POST /api/repo-audit`
 
-Inspects a single repository on demand for the full-screen `/u/{username}/repos/{repo}` Repo Audit page. Always computes the deterministic inspection & `0-100` Repo Health Score; optionally enhances it with Gemini (`repo-audit-ai.ts`) when a Gemini key is available.
+Inspects a single repository on demand for the full-screen `/m/{username}/repos/{repo}` Repo Audit page. Always computes the deterministic inspection & `0-100` Repo Health Score; optionally enhances it with Gemini (`repo-audit-ai.ts`) when a Gemini key is available.
 
 ### Request Body (`application/json`)
 
@@ -62,32 +62,3 @@ Inspects a single repository on demand for the full-screen `/u/{username}/repos/
 - **`403 Forbidden`**: Repository is private on cross-user analysis.
 - **`404 Not Found`**: Repository does not exist.
 - **`429 Too Many Requests`**: GitHub API rate limit reached.
-
----
-
-## `POST /api/ideas`
-
-Generates 4 tailored portfolio project ideas based on a developer's languages and missing engineering skills.
-
-### Request Body (`application/json`)
-
-```json
-{
-  "username": "octocat",
-  "languages": ["TypeScript", "Python"],
-  "missingSkills": ["Automated Testing", "CI/CD", "Docker"],
-  "apiKey": "optional-gemini-api-key"
-}
-```
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `username` | `string` | No | GitHub username for personalization (defaults to `"developer"`). |
-| `languages` | `string[]` | No | Primary languages (defaults to `["TypeScript", "React", "Node.js"]`). |
-| `missingSkills` | `string[]` | No | Target gaps to address (defaults to `["Automated Testing", "CI/CD", "Docker"]`). |
-| `apiKey` | `string` | No | Optional Gemini API key overriding `process.env.GEMINI_API_KEY`. |
-
-### Responses
-
-- **`200 OK`**: Returns `{ "ideas": ProjectIdea[], "source": "gemini" | "fallback" }`.
-  - Each `ProjectIdea` contains `title`, `tagline`, `difficulty`, `stack`, `whyItHelps`, and `deliverables`.

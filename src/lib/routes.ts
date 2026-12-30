@@ -36,10 +36,10 @@ export function validateRouteRepoName(raw: string | undefined | null): string | 
 
 export function profilePath(username: string, tab: NavTabId = "overview"): string {
   const safe = encodeURIComponent(username.trim());
-  if (tab === "overview") return `/u/${safe}`;
-  return `/u/${safe}/${tab}`;
+  if (tab === "overview") return `/m/${safe}`;
+  return `/m/${safe}/${tab}`;
 }
 
 export function repoAuditPath(username: string, repoName: string): string {
-  return `/u/${encodeURIComponent(username.trim())}/repos/${encodeURIComponent(repoName.trim())}`;
+  return `/m/${encodeURIComponent(username.trim())}/repos/${encodeURIComponent(repoName.trim())}`;
 }

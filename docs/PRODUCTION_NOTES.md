@@ -17,6 +17,8 @@ This document tracks all verified security findings, stability fixes, UX polish,
 - [x] **1.1 ReDoS-safe README parsing:** Replaced backtracking regexes with true `O(n)` single-pass scanners capped at `40,000` chars (`src/lib/readme-safe.ts`, `src/lib/flagship-ranker.ts`).
 - [x] **1.2 Full SSRF guard in `checkLiveUrl`:** Blocks loopback, private, link-local, metadata, alternate IPv4 encodings (decimal/hex/octal/shorthand), IPv4-mapped IPv6, single-label hosts, DNS rebinding, and unsafe HTTP redirects (`src/lib/url-safety.ts`).
 - [x] **1.3 Malformed cookie decoding safety:** Wrapped `decodeURIComponent()` in `try/catch` in `src/lib/guest-quota.ts` and `src/lib/cookie-consent.ts`.
+- [x] **1.4 API JSON body validation:** Added `src/lib/request-validation.ts` and wired runtime shape/type checks + `SyntaxError` handling into `POST /api/analyze` and `POST /api/repo-audit`.
+- [x] **1.5 Deleted unused `/api/ideas` route:** Removed `src/app/api/ideas/route.ts` and cleaned stale docs references.
 
 ---
 
@@ -36,20 +38,12 @@ This document tracks all verified security findings, stability fixes, UX polish,
 - **Files:** `src/lib/guest-quota.ts`, `src/lib/cookie-consent.ts`
 - **Resolution:** Wrapped `decodeURIComponent()` in `try/catch` so malformed `%` sequences never throw `URIError` (`500`).
 
-### 1.4 Validate API Request JSON Bodies & Field Types
-- **Files:**
-  - `src/app/api/analyze/route.ts`
-  - `src/app/api/repo-audit/route.ts`
-- **Root cause:** `await request.json()` is cast directly to TypeScript types without checking `null`, invalid JSON (`SyntaxError`), or wrong field types (e.g., `"apiKey": 1`).
-- **Fix:**
-  - Parse `request.json()` inside a dedicated `try/catch` returning `400` with a plain message.
-  - Verify the parsed value is a plain non-null object and validate optional fields (`typeof field === "string"` / `"boolean"`), rejecting invalid shapes with `400`.
-- **Verify:** Unit test helper covering `null`, invalid JSON, arrays, and wrong types.
+### 1.4 Validate API Request JSON Bodies & Field Types ✅ Completed
+- **Files:** `src/lib/request-validation.ts` (new), `src/app/api/analyze/route.ts`, `src/app/api/repo-audit/route.ts`
+- **Resolution:** Parses JSON inside `try/catch`, rejects `null`/arrays/wrong field types/oversized inputs with plain `400` responses instead of throwing `500`.
 
-### 1.5 Delete Unused `/api/ideas` Route
-- **File:** `src/app/api/ideas/route.ts`
-- **Root cause:** Confirmed zero references anywhere in `src/`. The route accepts unbounded `username` input (e.g., 100,000 chars) and sends it straight to Gemini.
-- **Fix:** Delete `src/app/api/ideas/route.ts` (and remove any stale documentation reference in `docs/API.md` and `README.md`).
+### 1.5 Delete Unused `/api/ideas` Route ✅ Completed
+- **Resolution:** Deleted `src/app/api/ideas/route.ts` and synced `docs/API.md` and `README.md`.
 
 ---
 
@@ -112,7 +106,7 @@ This document tracks all verified security findings, stability fixes, UX polish,
 *Keeps GitHub account and repository names completely out of the browser URL bar.*
 
 ### 4.1 Migrate Routes to Page-Only Paths
-- **Current:** `/u/[username]`, `/u/[username]/repos`, `/u/[username]/repos/[repo]`, `/u/[username]/brand`, `/u/[username]/roadmap`
+- **Current:** `/m/[username]`, `/m/[username]/repos`, `/m/[username]/repos/[repo]`, `/m/[username]/brand`, `/m/[username]/roadmap`
 - **Target:** `/overview`, `/repos`, `/repo-audit`, `/brand`, `/roadmap`
 - **Behavior:**
   - Store the active analyzed username (and selected repo for `/repo-audit`) in browser state / `sessionStorage`.

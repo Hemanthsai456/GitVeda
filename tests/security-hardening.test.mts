@@ -13,6 +13,10 @@ import {
   validatePublicHttpUrl,
 } from "../src/lib/url-safety.ts";
 import { parseCookieHeader, readGuestQuota } from "../src/lib/guest-quota.ts";
+import {
+  parseAnalyzeRequestBody,
+  parseRepoAuditRequestBody,
+} from "../src/lib/request-validation.ts";
 
 describe("1.1 ReDoS-safe README parsing", () => {
   it("handles 100k+ repeated pathological patterns in linear time (<150ms)", () => {
@@ -202,5 +206,37 @@ describe("1.3 Malformed cookie decoding safety", () => {
     const quota = readGuestQuota("ga_guest=%E0%A4%A", "test-secret");
     assert.equal(quota.used, 0);
     assert.equal(quota.remaining, 3);
+  });
+});
+
+describe("1.4 API request body validation", () => {
+  it("rejects null, arrays, missing fields, wrong types, and oversized strings", () => {
+    assert.equal(parseAnalyzeRequestBody(null).ok, false);
+    assert.equal(parseAnalyzeRequestBody([]).ok, false);
+    assert.equal(parseAnalyzeRequestBody({}).ok, false);
+    assert.equal(parseAnalyzeRequestBody({ input: "" }).ok, false);
+    assert.equal(parseAnalyzeRequestBody({ input: "octocat", apiKey: 123 }).ok, false);
+    assert.equal(parseAnalyzeRequestBody({ input: "octocat", refresh: "yes" }).ok, false);
+    assert.equal(parseAnalyzeRequestBody({ input: "a".repeat(201) }).ok, false);
+
+    const okAnalyze = parseAnalyzeRequestBody({
+      input: "octocat",
+      apiKey: "AQ.test",
+      refresh: true,
+    });
+    assert.equal(okAnalyze.ok, true);
+
+    assert.equal(parseRepoAuditRequestBody(null).ok, false);
+    assert.equal(parseRepoAuditRequestBody({ username: "octocat" }).ok, false);
+    assert.equal(
+      parseRepoAuditRequestBody({ username: "octocat", repo: "app", githubToken: 42 }).ok,
+      false,
+    );
+    const okAudit = parseRepoAuditRequestBody({
+      username: "octocat",
+      repo: "Hello-World",
+      refresh: false,
+    });
+    assert.equal(okAudit.ok, true);
   });
 });

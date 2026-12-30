@@ -56,7 +56,7 @@ Before Pillar 1 & Pillar 3 inspection, `src/lib/github.ts` and `src/lib/flagship
 
 ## Independent Single-Repository Health Score (`0–100`)
 
-Computed in `src/lib/repo-score.ts` (`computeRepoScore`) and displayed on both Repositories cards and the full-screen `/u/{username}/repos/{repo}` audit page. It is intentionally independent of stars, forks, followers, and external PRs.
+Computed in `src/lib/repo-score.ts` (`computeRepoScore`) and displayed on both Repositories cards and the full-screen `/m/{username}/repos/{repo}` audit page. It is intentionally independent of stars, forks, followers, and external PRs.
 
 - **Software Weighting:** Documentation & Clarity (`25`), Testing & Automation (`30`), Reproducibility & Standards (`25`), Architecture & Maintenance (`20`).
 - **Data / ML Weighting:** Documentation & Clarity (`35`), Testing & Automation (`15`), Reproducibility & Standards (`30`), Architecture & Maintenance (`20`).

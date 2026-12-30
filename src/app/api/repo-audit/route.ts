@@ -3,6 +3,7 @@ import { GitHubApiError, inspectSingleRepo } from "@/lib/github";
 import { validateRouteRepoName, validateRouteUsername } from "@/lib/routes";
 import { guardApiRequest } from "@/lib/security";
 import { repoAuditPublicCache } from "@/lib/server-cache";
+import { parseRepoAuditRequestBody } from "@/lib/request-validation";
 
 export async function POST(request: Request) {
   const { blockedResponse, headers } = guardApiRequest(request, {
@@ -13,13 +14,24 @@ export async function POST(request: Request) {
   if (blockedResponse) return blockedResponse;
 
   try {
-    const body = (await request.json()) as {
-      username?: string;
-      repo?: string;
-      githubToken?: string;
-      apiKey?: string;
-      refresh?: boolean;
-    };
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400, headers },
+      );
+    }
+
+    const validated = parseRepoAuditRequestBody(rawBody);
+    if (!validated.ok) {
+      return NextResponse.json(
+        { error: validated.error },
+        { status: 400, headers },
+      );
+    }
+    const body = validated.data;
 
     const username = validateRouteUsername(body.username);
     if (!username) {

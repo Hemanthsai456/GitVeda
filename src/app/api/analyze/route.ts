@@ -11,6 +11,7 @@ import {
 import { checkRateLimit, getClientIp, guardApiRequest } from "@/lib/security";
 import { analyzePublicCache } from "@/lib/server-cache";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { parseAnalyzeRequestBody } from "@/lib/request-validation";
 import type { FullReport } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -22,17 +23,26 @@ export async function POST(request: Request) {
   if (blockedResponse) return blockedResponse;
 
   try {
-    const body = (await request.json()) as {
-      input?: string;
-      apiKey?: string;
-      githubToken?: string;
-      includePrivateAggregate?: boolean;
-      deepScanAllRepos?: boolean;
-      refresh?: boolean;
-      turnstileToken?: string;
-    };
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400, headers },
+      );
+    }
 
-    const parsed = parseGithubUrl(body.input ?? "");
+    const validated = parseAnalyzeRequestBody(rawBody);
+    if (!validated.ok) {
+      return NextResponse.json(
+        { error: validated.error },
+        { status: 400, headers },
+      );
+    }
+    const body = validated.data;
+
+    const parsed = parseGithubUrl(body.input);
     if (!parsed.ok) {
       return NextResponse.json({ error: parsed.error }, { status: 400, headers });
     }

@@ -13,7 +13,7 @@ User Input (username / github.com URL)
   parseGithubUrl() / validateRouteUsername()   [src/lib/github.ts, src/lib/routes.ts]
         │
         ▼
-  Clean Route: /u/{username} or /u/{username}/{tab}
+  Clean Route: /m/{username} or /m/{username}/{tab}
   (Legacy /dashboard?user=... redirects safely via src/app/dashboard/page.tsx)
         │
         ▼
@@ -36,8 +36,8 @@ User Input (username / github.com URL)
 
 - **Canonical routes**:
   - `/` - Landing page & profile search (`src/app/page.tsx`).
-  - `/u/[username]` - Profile overview (`src/app/u/[username]/page.tsx`).
-  - `/u/[username]/[tab]` - Validated section tabs: `repos`, `brand`, `roadmap` (`overview` redirects to `/u/[username]`).
+  - `/m/[username]` - Profile overview (`src/app/m/[username]/page.tsx`).
+  - `/m/[username]/[tab]` - Validated section tabs: `repos`, `brand`, `roadmap` (`overview` redirects to `/m/[username]`).
   - `/dashboard` - Server redirect for legacy query-string links (`?user=...&tab=...`).
   - Invalid usernames (traversal `..`, `/`, `?`, `#`, `\`, reserved GitHub paths) or unknown tabs return `notFound()` (`src/app/not-found.tsx`).
 - **HTTP Security Headers (`next.config.ts`)**: `poweredByHeader: false`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Strict-Transport-Security`.
@@ -69,5 +69,5 @@ User Input (username / github.com URL)
 - **`ScoreRing.tsx`**: `0-1000` ring, click-triggered `Info` (`i`) Score Band Guide popover (with research disclaimer & click-outside/`Escape` close), and 4 interactive pillar cards with proof links.
 - **`OverviewTab.tsx`**: AI-modeled recruiter brief (with explicit disclaimer) or deterministic fallback cards + top Flagship Repository card.
 - **`RepositoriesTab.tsx`**: Hygiene summary strip, borderless Flagship Hygiene Summary list (clickable missing-repo links), active contributing forks, `Flagship` / `Near Flagship` / `Gemini Pick` badges, domain/scale/hygiene pills, `Hide Archived` filter, `Sort: Health Score`, Markdown/CSV exports (`src/lib/repo-export.ts`), user-token `Deep Scan All Repos`, and `Refresh` button.
-- **`RepoAuditView.tsx`**: Full-screen `/u/[username]/repos/[repo]` audit page with independent `0-100` Repo Health Score (`src/lib/repo-score.ts`), optional Gemini critique & bounded `±5` context (`src/lib/repo-audit-ai.ts`), hygiene checklist, README depth, and architecture layers.
+- **`RepoAuditView.tsx`**: Full-screen `/m/[username]/repos/[repo]` audit page with independent `0-100` Repo Health Score (`src/lib/repo-score.ts`), optional Gemini critique & bounded `±5` context (`src/lib/repo-audit-ai.ts`), hygiene checklist, README depth, and architecture layers.
 - **`Footer.tsx`**: Project summary, signal weights snapshot, creator links, and feedback CTA.
