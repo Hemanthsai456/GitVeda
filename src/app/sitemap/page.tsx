@@ -13,19 +13,11 @@ const SITEMAP_GROUPS = [
     title: "Core Pages",
     links: [
       { href: "/", label: "Home & Profile Search", desc: "Analyze any public GitHub profile." },
-      { href: "/m/Hemanthsai456", label: "Sample Profile Overview", desc: "Example 1000-pt Recruiter-Signal Index report." },
-      { href: "/m/Hemanthsai456/repos", label: "Sample Repositories Tab", desc: "Flagship ranking, Hygiene Summary, export & filters." },
-      { href: "/m/shadcn", label: "Try @shadcn", desc: "Example open-source maintainer profile." },
-    ],
-  },
-  {
-    title: "Dynamic Profile Routes",
-    links: [
-      { href: "/m/octocat", label: "/m/[username]", desc: "Overview, 1000-pt RSI score, 4 pillars & PDF export." },
-      { href: "/m/octocat/repos", label: "/m/[username]/repos", desc: "All repositories, Health Score sort, Markdown/CSV export." },
-      { href: "/m/octocat/repos/Hello-World", label: "/m/[username]/repos/[repo]", desc: "Full-screen single-repository audit page." },
-      { href: "/m/octocat/brand", label: "/m/[username]/brand", desc: "Brand Studio (in development)." },
-      { href: "/m/octocat/roadmap", label: "/m/[username]/roadmap", desc: "Roadmap & Project Ideas (in development)." },
+      { href: "/overview", label: "/overview", desc: "1000-pt Recruiter-Signal Index report (active profile)." },
+      { href: "/repos", label: "/repos", desc: "Flagship ranking, Hygiene Summary, export & filters." },
+      { href: "/repo-audit", label: "/repo-audit", desc: "Full-screen single-repository audit page." },
+      { href: "/brand", label: "/brand", desc: "Brand Studio (in development)." },
+      { href: "/roadmap", label: "/roadmap", desc: "Roadmap & Project Ideas (in development)." },
     ],
   },
   {

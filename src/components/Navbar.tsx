@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseGithubUrl } from "@/lib/github-url";
-import { profilePath } from "@/lib/routes";
+import { setActiveUsername } from "@/lib/active-profile";
+import { TAB_PATHS } from "@/lib/routes";
 import {
   clearClientSettings,
   loadClientSettings,
@@ -84,7 +85,7 @@ export function Navbar({
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
 
   const handleSignOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -123,7 +124,8 @@ export function Navbar({
     const parsed = parseGithubUrl(query);
     if (!parsed.ok) return;
     setNavigating(true);
-    router.push(profilePath(parsed.username));
+    setActiveUsername(parsed.username);
+    router.push(TAB_PATHS.overview);
     setTimeout(() => setNavigating(false), 600);
   };
 
@@ -135,7 +137,7 @@ export function Navbar({
           key={tab.id}
           type="button"
           onClick={() => onSelectTab?.(tab.id)}
-          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-semibold transition-colors ${
+          className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl font-semibold transition-all duration-150 active:scale-[0.97] ${
             compact ? "px-3 py-1.5 text-[11px]" : "px-3 py-1.5 text-xs"
           } ${
             active
@@ -209,7 +211,7 @@ export function Navbar({
                 <button
                   type="submit"
                   disabled={navigating}
-                  className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-60"
+                  className="cursor-pointer rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {navigating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Run"}
                 </button>

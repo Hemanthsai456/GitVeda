@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FlagshipRepoInspection, GitHubRepo, RepoAuditAI } from "@/lib/types";
-import { profilePath } from "@/lib/routes";
+import { TAB_PATHS } from "@/lib/routes";
 import { computeRepoScore } from "@/lib/repo-score";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 import { clearAllSessionCache, getSessionCache, setSessionCache } from "@/lib/session-cache";
@@ -126,7 +126,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
   const isGeminiEnhanced = Boolean(data?.aiAudit && data.auditSource === "gemini");
 
   const handleSelectTab = (tab: NavTabId) => {
-    router.push(profilePath(username, tab));
+    router.push(TAB_PATHS[tab]);
   };
 
   const circumference = 2 * Math.PI * 46;
@@ -144,7 +144,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
 
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         <Link
-          href={profilePath(username, "repos")}
+          href={TAB_PATHS.repos}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 transition-colors hover:text-emerald-400"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -166,7 +166,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
             <h1 className="text-base font-semibold text-rose-200">Audit Unavailable</h1>
             <p className="mt-2 text-xs text-rose-300">{error}</p>
             <Link
-              href={profilePath(username, "repos")}
+              href={TAB_PATHS.repos}
               className="mt-5 inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800"
             >
               <ArrowLeft className="h-3.5 w-3.5" />

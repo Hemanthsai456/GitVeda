@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FullReport } from "@/lib/types";
 import { parseGithubUrl } from "@/lib/github-url";
-import { profilePath } from "@/lib/routes";
+import { setActiveUsername } from "@/lib/active-profile";
+import { TAB_PATHS } from "@/lib/routes";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 import { clearAllSessionCache, getSessionCache, setSessionCache } from "@/lib/session-cache";
 import { Navbar, type NavTabId } from "@/components/Navbar";
@@ -32,11 +33,13 @@ import {
 interface ProfileDashboardProps {
   username: string;
   initialTab?: NavTabId;
+  onUsernameChange?: (nextUsername: string) => void;
 }
 
 export function ProfileDashboard({
   username,
   initialTab = "overview",
+  onUsernameChange,
 }: ProfileDashboardProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -94,6 +97,18 @@ export function ProfileDashboard({
     window.addEventListener(SETTINGS_UPDATED_EVENT, onSettingsUpdate);
     return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, onSettingsUpdate);
   }, []);
+
+  // Hydrate cached report before browser paint to prevent blank flashes on tab switches.
+  useLayoutEffect(() => {
+    const settings = loadClientSettings();
+    const cacheKey = `profile:${username.toLowerCase()}:${settings.githubToken ? "pat" : "pub"}:${settings.includePrivateAggregate ? "priv" : "nopr"}:${settings.geminiApiKey ? "ai" : "noai"}`;
+    const cached = getSessionCache<FullReport>(cacheKey);
+    if (cached) {
+      setReport(cached);
+      setError(null);
+      setLoading(false);
+    }
+  }, [username, settingsVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,12 +185,19 @@ export function ProfileDashboard({
       return;
     }
     setSearchError(null);
-    router.push(profilePath(parsed.username, activeTab));
+    setActiveUsername(parsed.username);
+    if (onUsernameChange) {
+      onUsernameChange(parsed.username);
+    } else {
+      router.push(TAB_PATHS[activeTab]);
+    }
   };
 
   const switchTab = (tab: NavTabId) => {
     setActiveTab(tab);
-    router.replace(profilePath(username, tab), { scroll: false });
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", TAB_PATHS[tab]);
+    }
   };
 
   const handleExportPdf = () => {
@@ -288,7 +310,7 @@ export function ProfileDashboard({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex shrink-0 items-center justify-center rounded-full bg-emerald-500 px-8 py-3 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-60"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-emerald-500 px-8 py-3 text-sm font-semibold text-zinc-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Run"}
             </button>
@@ -344,7 +366,7 @@ export function ProfileDashboard({
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
               {authConfigured && (
                 <a
-                  href={`/api/auth/github?returnTo=${encodeURIComponent(profilePath(username, activeTab))}`}
+                  href={`/api/auth/github?returnTo=${encodeURIComponent(TAB_PATHS[activeTab])}`}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
                 >
                   <Github className="h-4 w-4" />

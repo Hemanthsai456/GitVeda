@@ -1,17 +1,14 @@
 import { notFound } from "next/navigation";
 import { validateRouteUsername } from "@/lib/routes";
-import { ProfileDashboard } from "@/components/ProfileDashboard";
+import { LegacyProfileHandoff } from "@/components/ActiveProfilePage";
 
-interface PageProps {
+export default async function LegacyUserOverviewPage({
+  params,
+}: {
   params: Promise<{ username: string }>;
-}
-
-export default async function UserProfilePage({ params }: PageProps) {
-  const { username: rawUsername } = await params;
-  const username = validateRouteUsername(rawUsername);
-  if (!username) {
-    notFound();
-  }
-
-  return <ProfileDashboard username={username} initialTab="overview" />;
+}) {
+  const { username } = await params;
+  const safe = validateRouteUsername(username);
+  if (!safe) notFound();
+  return <LegacyProfileHandoff username={safe} tab="overview" />;
 }

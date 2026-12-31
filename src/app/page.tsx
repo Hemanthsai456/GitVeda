@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseGithubUrl } from "@/lib/github-url";
-import { profilePath } from "@/lib/routes";
+import { setActiveUsername } from "@/lib/active-profile";
+import { TAB_PATHS } from "@/lib/routes";
 import { Navbar } from "@/components/Navbar";
 import {
   ArrowRight,
@@ -66,7 +67,8 @@ export default function HomePage() {
       return;
     }
     setError(null);
-    router.push(profilePath(parsed.username));
+    setActiveUsername(parsed.username);
+    router.push(TAB_PATHS.overview);
   };
 
   const handleSubmit = (e: React.FormEvent) => {

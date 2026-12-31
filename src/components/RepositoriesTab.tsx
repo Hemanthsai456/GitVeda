@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { FlagshipRepoInspection, FullReport } from "@/lib/types";
-import { repoAuditPath } from "@/lib/routes";
+import { REPO_AUDIT_PATH } from "@/lib/routes";
+import { setActiveRepo } from "@/lib/active-profile";
 import { computeRepoScore } from "@/lib/repo-score";
 import { buildRepositoriesCsv, buildRepositoriesMarkdown } from "@/lib/repo-export";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
@@ -452,7 +453,8 @@ export function RepositoriesTab({
                               <span className="mx-1.5 text-zinc-600">·</span>
                             )}
                             <Link
-                              href={repoAuditPath(github.profile.login, m.name)}
+                              href={REPO_AUDIT_PATH}
+                              onClick={() => setActiveRepo(github.profile.login, m.name)}
                               className="font-mono text-[11px] text-zinc-300 underline decoration-zinc-700 underline-offset-2 transition-colors hover:text-emerald-300 hover:decoration-emerald-400"
                             >
                               {m.name}
@@ -854,7 +856,8 @@ export function RepositoriesTab({
                     <div className="flex items-center gap-2.5">
                       {(insp || hasUserKey) && (
                         <Link
-                          href={repoAuditPath(github.profile.login, repo.name)}
+                          href={REPO_AUDIT_PATH}
+                          onClick={() => setActiveRepo(github.profile.login, repo.name)}
                           className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                             insp
                               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"

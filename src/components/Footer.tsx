@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { setActiveUsername } from "@/lib/active-profile";
 import { OPEN_COOKIE_SETTINGS_EVENT } from "@/lib/cookie-consent";
 import {
   Cookie,
@@ -14,7 +16,13 @@ import {
 } from "lucide-react";
 
 export function Footer() {
+  const router = useRouter();
   const year = new Date().getFullYear();
+
+  const openSampleProfile = (sample: string) => {
+    setActiveUsername(sample);
+    router.push("/overview");
+  };
 
   return (
     <footer className="mt-16 border-t border-zinc-800/80 bg-zinc-950/60 print:hidden">
@@ -83,20 +91,22 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link
-                  href="/m/Hemanthsai456"
+                <button
+                  type="button"
+                  onClick={() => openSampleProfile("Hemanthsai456")}
                   className="transition-colors hover:text-emerald-400"
                 >
                   Sample Dashboard
-                </Link>
+                </button>
               </li>
               <li>
-                <Link
-                  href="/m/shadcn"
+                <button
+                  type="button"
+                  onClick={() => openSampleProfile("shadcn")}
                   className="transition-colors hover:text-emerald-400"
                 >
                   Try @shadcn
-                </Link>
+                </button>
               </li>
               <li className="pt-2 border-t border-zinc-800/70">
                 <Link href="/privacy" className="transition-colors hover:text-emerald-400">

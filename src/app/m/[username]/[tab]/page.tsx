@@ -1,27 +1,16 @@
-import { notFound, redirect } from "next/navigation";
-import { normalizeTab, profilePath, validateRouteUsername } from "@/lib/routes";
-import { ProfileDashboard } from "@/components/ProfileDashboard";
+import { notFound } from "next/navigation";
+import { normalizeTab, validateRouteUsername } from "@/lib/routes";
+import { LegacyProfileHandoff } from "@/components/ActiveProfilePage";
 
-interface PageProps {
+export default async function LegacyUserTabPage({
+  params,
+}: {
   params: Promise<{ username: string; tab: string }>;
-}
-
-export default async function UserProfileTabPage({ params }: PageProps) {
-  const { username: rawUsername, tab: rawTab } = await params;
-  const username = validateRouteUsername(rawUsername);
-  if (!username) {
-    notFound();
-  }
-
-  const tab = normalizeTab(rawTab);
-  if (!tab) {
-    notFound();
-  }
-
-  // Keep /u/{username} canonical for the default overview tab.
-  if (tab === "overview") {
-    redirect(profilePath(username, "overview"));
-  }
-
-  return <ProfileDashboard username={username} initialTab={tab} />;
+}) {
+  const { username, tab } = await params;
+  const safe = validateRouteUsername(username);
+  if (!safe) notFound();
+  const safeTab = normalizeTab(tab);
+  if (!safeTab) notFound();
+  return <LegacyProfileHandoff username={safe} tab={safeTab} />;
 }

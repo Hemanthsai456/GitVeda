@@ -1,19 +1,15 @@
 import { notFound } from "next/navigation";
 import { validateRouteRepoName, validateRouteUsername } from "@/lib/routes";
-import { RepoAuditView } from "@/components/RepoAuditView";
+import { LegacyProfileHandoff } from "@/components/ActiveProfilePage";
 
-interface PageProps {
+export default async function LegacyUserRepoAuditPage({
+  params,
+}: {
   params: Promise<{ username: string; repo: string }>;
-}
-
-export default async function RepoAuditPage({ params }: PageProps) {
-  const { username: rawUser, repo: rawRepo } = await params;
-  const username = validateRouteUsername(rawUser);
-  const repo = validateRouteRepoName(rawRepo);
-
-  if (!username || !repo) {
-    notFound();
-  }
-
-  return <RepoAuditView username={username} repoName={repo} />;
+}) {
+  const { username, repo } = await params;
+  const safeUser = validateRouteUsername(username);
+  const safeRepo = validateRouteRepoName(repo);
+  if (!safeUser || !safeRepo) notFound();
+  return <LegacyProfileHandoff username={safeUser} repoName={safeRepo} />;
 }

@@ -8,6 +8,15 @@ export const VALID_TABS: readonly NavTabId[] = [
   "roadmap",
 ] as const;
 
+export const TAB_PATHS: Record<NavTabId, string> = {
+  overview: "/overview",
+  repos: "/repos",
+  brand: "/brand",
+  roadmap: "/roadmap",
+};
+
+export const REPO_AUDIT_PATH = "/repo-audit";
+
 export function normalizeTab(raw: string | undefined | null): NavTabId | null {
   if (!raw) return null;
   const lower = raw.trim().toLowerCase();
@@ -29,17 +38,21 @@ export function validateRouteRepoName(raw: string | undefined | null): string | 
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 100) return null;
-  if (/[/?#\\]|\.\./.test(trimmed)) return null;
-  if (!/^[A-Za-z0-9._-]+$/.test(trimmed)) return null;
+  if (trimmed === "." || trimmed === "..") return null;
+  if (!/^[a-zA-Z0-9._-]+$/.test(trimmed)) return null;
   return trimmed;
 }
 
-export function profilePath(username: string, tab: NavTabId = "overview"): string {
-  const safe = encodeURIComponent(username.trim());
-  if (tab === "overview") return `/m/${safe}`;
-  return `/m/${safe}/${tab}`;
+/**
+ * Returns clean page-only route paths (never exposes GitHub account or repo names in URLs).
+ */
+export function profilePath(_username: string, tab: NavTabId = "overview"): string {
+  void _username;
+  return TAB_PATHS[tab] ?? "/overview";
 }
 
-export function repoAuditPath(username: string, repoName: string): string {
-  return `/m/${encodeURIComponent(username.trim())}/repos/${encodeURIComponent(repoName.trim())}`;
+export function repoAuditPath(_username: string, _repoName: string): string {
+  void _username;
+  void _repoName;
+  return REPO_AUDIT_PATH;
 }
