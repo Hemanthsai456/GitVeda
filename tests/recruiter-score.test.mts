@@ -438,6 +438,64 @@ describe("computeRecruiterScore (deterministic, zero-LLM)", () => {
     );
     assert.ok(collabFlag && collabFlag.severity === "info");
 
+    // High adoption with very low GitHub PR/review count (e.g. 2 stray PRs) still triggers
+    const sparseCollab = computeRecruiterScore(
+      makeBaseData({
+        totalStars: 8000,
+        totalForks: 900,
+        collaboration: {
+          mergedExternalPRs: 1,
+          codeReviewsGiven: 1,
+          issuesResolved: 0,
+          searchSucceeded: true,
+          prLinks: [],
+          reviewLinks: [],
+          issueLinks: [],
+        },
+      }),
+    );
+    assert.ok(
+      sparseCollab.integrityFlags.find((f) => f.code === "EXTERNAL_WORKFLOW_LIKELY"),
+    );
+
+    // High adoption WITH mostly external CI (3 of 4 flagships lack GitHub CI) triggers
+    const mostlyExternalCI = computeRecruiterScore(
+      makeBaseData({
+        totalStars: 8000,
+        totalForks: 900,
+        flagshipInspections: [
+          makeInspection({ name: "r1", hasCI: true }),
+          makeInspection({ name: "r2", hasCI: false, ciPassing: null }),
+          makeInspection({ name: "r3", hasCI: false, ciPassing: null }),
+          makeInspection({ name: "r4", hasCI: false, ciPassing: null }),
+        ],
+      }),
+    );
+    assert.ok(
+      mostlyExternalCI.integrityFlags.find((f) => f.code === "EXTERNAL_WORKFLOW_LIKELY"),
+    );
+
+    // High adoption WITH strong GitHub-native CI & collaboration does NOT trigger
+    const githubNativeOss = computeRecruiterScore(
+      makeBaseData({
+        totalStars: 16000,
+        totalForks: 1500,
+        collaboration: {
+          mergedExternalPRs: 25,
+          codeReviewsGiven: 15,
+          issuesResolved: 10,
+          searchSucceeded: true,
+          prLinks: [],
+          reviewLinks: [],
+          issueLinks: [],
+        },
+      }),
+    );
+    assert.equal(
+      githubNativeOss.integrityFlags.find((f) => f.code === "EXTERNAL_WORKFLOW_LIKELY"),
+      undefined,
+    );
+
     // Verify the flag itself is purely informational and does not alter the numeric score
     // (use the totalStars 5000 threshold since stars carry 0 points in the rubric)
     const atThreshold = computeRecruiterScore(

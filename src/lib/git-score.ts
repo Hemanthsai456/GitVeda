@@ -86,8 +86,12 @@ export function computeRecruiterScore(data: GitHubData): RecruiterScoreResult {
   }
 
   const hasMassiveAdoption = totalForks >= 500 || data.totalStars >= 5000;
-  const minimalGitHubCI = inspectedRepos.length > 0 && inspectedRepos.every((f) => !f.hasCI);
-  const minimalGitHubCollab = mergedPRs + reviews === 0;
+  const reposWithoutCI = inspectedRepos.filter((f) => !f.hasCI).length;
+  const minimalGitHubCI =
+    inspectedRepos.length > 0 &&
+    (reposWithoutCI === inspectedRepos.length ||
+      (inspectedRepos.length >= 2 && reposWithoutCI / inspectedRepos.length >= 0.75));
+  const minimalGitHubCollab = mergedPRs + reviews <= 5;
   if (hasMassiveAdoption && (minimalGitHubCI || minimalGitHubCollab)) {
     integrityFlags.push({
       severity: "info",
