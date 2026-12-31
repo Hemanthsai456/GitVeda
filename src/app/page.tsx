@@ -5,8 +5,14 @@ import { useRouter } from "next/navigation";
 import { parseGithubUrl } from "@/lib/github-url";
 import { setActiveUsername } from "@/lib/active-profile";
 import { fetchAuthSession } from "@/lib/auth-client";
+import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
+import {
+  setPendingTurnstileToken,
+  shouldRequireTurnstile,
+} from "@/lib/turnstile-client";
 import { TAB_PATHS } from "@/lib/routes";
 import { Navbar } from "@/components/Navbar";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 import {
   ArrowRight,
   FolderGit2,
@@ -25,6 +31,24 @@ export default function HomePage() {
   const [authErrorMsg, setAuthErrorMsg] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<{ login: string } | null>(null);
   const [authConfigured, setAuthConfigured] = useState(false);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [hasByoToken, setHasByoToken] = useState(false);
+
+  const needsTurnstile = shouldRequireTurnstile({
+    siteKey: turnstileSiteKey,
+    isSignedIn: Boolean(authUser),
+    hasByoToken,
+  });
+
+  useEffect(() => {
+    const syncToken = () => {
+      setHasByoToken(Boolean(loadClientSettings().githubToken.trim()));
+    };
+    syncToken();
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncToken);
+    return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, syncToken);
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -51,6 +75,7 @@ export default function HomePage() {
         if (!active || !data) return;
         setAuthUser(data.user ?? null);
         setAuthConfigured(Boolean(data.authConfigured));
+        setTurnstileSiteKey(data.turnstileSiteKey ?? null);
       });
     return () => {
       active = false;
@@ -64,6 +89,10 @@ export default function HomePage() {
       return;
     }
     setError(null);
+    if (needsTurnstile && turnstileToken) {
+      setPendingTurnstileToken(turnstileToken);
+      setTurnstileToken(null);
+    }
     setActiveUsername(parsed.username);
     router.push(TAB_PATHS.overview);
   };
@@ -166,6 +195,17 @@ export default function HomePage() {
 
             {error && (
               <p className="mt-2.5 text-xs font-medium text-rose-400">{error}</p>
+            )}
+
+            {needsTurnstile && turnstileSiteKey && (
+              <div className="mt-3 min-h-[1px]">
+                <TurnstileWidget
+                  siteKey={turnstileSiteKey}
+                  onVerify={(token) => setTurnstileToken(token)}
+                  onExpire={() => setTurnstileToken(null)}
+                  onError={() => setTurnstileToken(null)}
+                />
+              </div>
             )}
           </form>
 

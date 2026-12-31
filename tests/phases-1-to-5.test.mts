@@ -11,6 +11,11 @@ import {
   setActiveRepo,
   setActiveUsername,
 } from "../src/lib/active-profile.ts";
+import {
+  consumePendingTurnstileToken,
+  setPendingTurnstileToken,
+  shouldRequireTurnstile,
+} from "../src/lib/turnstile-client.ts";
 
 describe("Phase 1 & 4: parseGithubUrl", () => {
   it("accepts clean usernames, @mentions, and github.com profile URLs", () => {
@@ -120,5 +125,39 @@ describe("Phase 4: active-profile memory store", () => {
 
     clearActiveProfile();
     assert.equal(getActiveProfile(), null);
+  });
+});
+
+describe("Phase 6.1: turnstile-client helpers", () => {
+  it("requires Turnstile only for guests when a site key is configured", () => {
+    assert.equal(
+      shouldRequireTurnstile({ siteKey: null, isSignedIn: false, hasByoToken: false }),
+      false,
+    );
+    assert.equal(
+      shouldRequireTurnstile({ siteKey: "   ", isSignedIn: false, hasByoToken: false }),
+      false,
+    );
+    assert.equal(
+      shouldRequireTurnstile({ siteKey: "pk_test_123", isSignedIn: true, hasByoToken: false }),
+      false,
+    );
+    assert.equal(
+      shouldRequireTurnstile({ siteKey: "pk_test_123", isSignedIn: false, hasByoToken: true }),
+      false,
+    );
+    assert.equal(
+      shouldRequireTurnstile({ siteKey: "pk_test_123", isSignedIn: false, hasByoToken: false }),
+      true,
+    );
+  });
+
+  it("hands off a single-use pending token and clears it on consume", () => {
+    setPendingTurnstileToken("  tok_abc123  ");
+    assert.equal(consumePendingTurnstileToken(), "tok_abc123");
+    assert.equal(consumePendingTurnstileToken(), null);
+
+    setPendingTurnstileToken("   ");
+    assert.equal(consumePendingTurnstileToken(), null);
   });
 });

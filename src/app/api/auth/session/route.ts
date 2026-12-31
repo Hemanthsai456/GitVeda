@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     user,
     authConfigured: isGitHubAuthConfigured(),
-    turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || null,
+    turnstileSiteKey: process.env.TURNSTILE_SITE_KEY?.trim() || null,
     guest: {
       used: guest.used,
       limit: guest.limit,

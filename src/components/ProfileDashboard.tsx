@@ -1,16 +1,21 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FullReport } from "@/lib/types";
 import { parseGithubUrl } from "@/lib/github-url";
 import { setActiveUsername } from "@/lib/active-profile";
 import { fetchAuthSession } from "@/lib/auth-client";
+import {
+  consumePendingTurnstileToken,
+  shouldRequireTurnstile,
+} from "@/lib/turnstile-client";
 import { TAB_PATHS } from "@/lib/routes";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 import { clearAllSessionCache, getSessionCache, setSessionCache } from "@/lib/session-cache";
 import { Navbar, type NavTabId } from "@/components/Navbar";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { ScoreBreakdownSection, ScoreSummaryCard } from "@/components/ScoreRing";
 import { OverviewTab } from "@/components/OverviewTab";
 import { RepositoriesTab } from "@/components/RepositoriesTab";
@@ -58,21 +63,38 @@ export function ProfileDashboard({
   const [authConfigured, setAuthConfigured] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [hasByoToken, setHasByoToken] = useState(false);
+  const [authLoaded, setAuthLoaded] = useState(false);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileError, setTurnstileError] = useState(false);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const pendingTokenRef = useRef<string | null>(null);
+
+  const needsTurnstile = shouldRequireTurnstile({
+    siteKey: turnstileSiteKey,
+    isSignedIn,
+    hasByoToken,
+  });
 
   useEffect(() => {
     const syncToken = () => {
       setHasByoToken(Boolean(loadClientSettings().githubToken.trim()));
     };
     syncToken();
-    fetchAuthSession().then((data) => {
-      if (!data) return;
-      setIsSignedIn(Boolean(data.user));
-      setAuthConfigured(Boolean(data.authConfigured));
-      if (data.guest) {
-        setGuestRemaining(data.guest.remaining);
-        setGuestLimit(data.guest.limit);
-      }
-    });
+    fetchAuthSession()
+      .then((data) => {
+        if (!data) return;
+        setIsSignedIn(Boolean(data.user));
+        setAuthConfigured(Boolean(data.authConfigured));
+        setTurnstileSiteKey(data.turnstileSiteKey ?? null);
+        if (data.guest) {
+          setGuestRemaining(data.guest.remaining);
+          setGuestLimit(data.guest.limit);
+        }
+      })
+      .finally(() => {
+        setAuthLoaded(true);
+      });
     window.addEventListener(SETTINGS_UPDATED_EVENT, syncToken);
     return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, syncToken);
   }, [username]);
@@ -120,15 +142,43 @@ export function ProfileDashboard({
         return;
       }
 
+      // Wait for auth/session metadata before deciding whether Turnstile is required.
+      if (!authLoaded) {
+        setLoading(true);
+        setError(null);
+        return;
+      }
+
+      let activeTurnstileToken: string | undefined;
+      if (needsTurnstile) {
+        const handedOff = pendingTokenRef.current ?? consumePendingTurnstileToken();
+        if (handedOff) {
+          pendingTokenRef.current = handedOff;
+          activeTurnstileToken = handedOff;
+        } else if (turnstileToken) {
+          activeTurnstileToken = turnstileToken;
+        } else {
+          // Hold request until TurnstileWidget resolves (unless it errored).
+          setLoading(!turnstileError);
+          if (turnstileError) {
+            setError("Bot verification could not load. Please retry or sign in with GitHub.");
+          }
+          return;
+        }
+      }
+
       setLoading(true);
       setError(null);
+      let consumedLocalToken = false;
       try {
+        consumedLocalToken = Boolean(activeTurnstileToken);
         const res = await fetch("/api/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,
           body: JSON.stringify({
             input: username,
+            ...(activeTurnstileToken ? { turnstileToken: activeTurnstileToken } : {}),
             ...(settings.geminiApiKey ? { apiKey: settings.geminiApiKey } : {}),
             ...(settings.githubToken
               ? {
@@ -166,7 +216,14 @@ export function ProfileDashboard({
         }
         setError("Network error while analyzing profile.");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          if (consumedLocalToken) {
+            pendingTokenRef.current = null;
+            setTurnstileToken(null);
+            setTurnstileResetKey((k) => k + 1);
+          }
+          setLoading(false);
+        }
       }
     };
 
@@ -175,7 +232,7 @@ export function ProfileDashboard({
       cancelled = true;
       controller.abort();
     };
-  }, [username, settingsVersion]);
+  }, [username, settingsVersion, authLoaded, needsTurnstile, turnstileToken, turnstileError]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -245,9 +302,14 @@ export function ProfileDashboard({
 
   const handleRefreshAnalysis = async () => {
     if (refreshing || loading) return;
+    if (needsTurnstile && !turnstileToken) {
+      setError("Please wait for browser verification to complete, then try refreshing again.");
+      return;
+    }
     setRefreshing(true);
     setError(null);
     clearAllSessionCache();
+    const activeTurnstileToken = needsTurnstile ? turnstileToken : null;
     try {
       const settings = loadClientSettings();
       const res = await fetch("/api/analyze", {
@@ -256,6 +318,7 @@ export function ProfileDashboard({
         body: JSON.stringify({
           input: username,
           refresh: true,
+          ...(activeTurnstileToken ? { turnstileToken: activeTurnstileToken } : {}),
           ...(settings.geminiApiKey ? { apiKey: settings.geminiApiKey } : {}),
           ...(settings.githubToken
             ? {
@@ -276,6 +339,10 @@ export function ProfileDashboard({
     } catch {
       setError("Network error while refreshing analysis.");
     } finally {
+      if (activeTurnstileToken) {
+        setTurnstileToken(null);
+        setTurnstileResetKey((k) => k + 1);
+      }
       setRefreshing(false);
     }
   };
@@ -347,10 +414,14 @@ export function ProfileDashboard({
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
             <h2 className="mt-4 text-base font-semibold text-white">
-              Analyzing @{username}
+              {needsTurnstile && !turnstileToken && !pendingTokenRef.current
+                ? "Verifying browser..."
+                : `Analyzing @${username}`}
             </h2>
             <p className="mt-1 text-xs text-zinc-400">
-              Inspecting repositories, tests, CI workflows, and collaboration signals...
+              {needsTurnstile && !turnstileToken && !pendingTokenRef.current
+                ? "Completing quick Cloudflare security check before scanning."
+                : "Inspecting repositories, tests, CI workflows, and collaboration signals..."}
             </p>
           </div>
         ) : guestLimitReached ? (
@@ -575,6 +646,23 @@ export function ProfileDashboard({
             )}
           </div>
         ) : null}
+        {needsTurnstile && turnstileSiteKey && (
+          <div className="mt-4 flex justify-center print:hidden">
+            <TurnstileWidget
+              siteKey={turnstileSiteKey}
+              resetKey={turnstileResetKey}
+              onVerify={(token) => {
+                setTurnstileError(false);
+                setTurnstileToken(token);
+              }}
+              onExpire={() => setTurnstileToken(null)}
+              onError={() => {
+                setTurnstileToken(null);
+                setTurnstileError(true);
+              }}
+            />
+          </div>
+        )}
       </main>
     </div>
   );

@@ -127,14 +127,15 @@ This document tracks all verified security findings, stability fixes, UX polish,
 
 ## Phase 6 — External Services & Deferred Features *(Optional / When Needed)*
 
-### 6.1 Cloudflare Turnstile Client Widget
-- **Current state:** Server verification exists (`src/lib/turnstile.ts`) and `/api/auth/session` returns `turnstileSiteKey`, but no frontend widget is rendered.
-- **Warning:** Do **not** set `TURNSTILE_SECRET_KEY` in Vercel until the widget is added to `/` and `ProfileDashboard.tsx` (otherwise every guest search returns `403`).
+### 6.1 Cloudflare Turnstile Client Widget ✅ Completed
+- **Files:** `src/lib/turnstile-client.ts` *(new)*, `src/components/TurnstileWidget.tsx` *(new)*, `src/app/page.tsx`, `src/components/ProfileDashboard.tsx`
+- **Resolution:** Renders an explicit dark-mode `interaction-only` Turnstile widget for anonymous guests whenever `TURNSTILE_SITE_KEY` is configured (hidden for signed-in users and BYO GitHub token users). Hands off single-use tokens cleanly from `/` to `/overview`, waits smoothly on `/overview` if needed, sends `turnstileToken` to `POST /api/analyze`, and resets after each request.
+- **Deployment note:** Safe to set both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in Vercel once this change is deployed.
 
-### 6.2 Distributed Rate Limiting, Guest IP Counter & Cache (Upstash Redis)
-- **Root cause:** In-memory rate limits (`src/lib/security.ts`), public caches (`src/lib/server-cache.ts`), and cookie-only guest counts (`src/lib/guest-quota.ts`) are weak across serverless cold starts and can be bypassed by omitting cookies.
-- **Fix:** Back all three with **Upstash Redis** (or Cloudflare KV) when traffic scales.
-- **Note:** Vercel automatically overwrites `x-forwarded-for`, so IP header spoofing applies mainly outside Vercel.
+### 6.2 Distributed Rate Limiting, Guest IP Counter & Cache (Upstash Redis) ✅ Completed
+- **Files:** `src/lib/redis.ts` *(new)*, `src/lib/security.ts`, `src/lib/server-cache.ts`, `src/lib/guest-quota.ts`, `src/app/api/analyze/route.ts`, `src/app/api/repo-audit/route.ts`
+- **Resolution:** Added lazy singleton Upstash Redis REST client (`@upstash/redis`), distributed `checkRateLimitAsync` / `guardApiRequestAsync`, L1+L2 `PublicResponseCache` (15-min Redis TTL), and IP-backed `evaluateGuestIpQuota` Redis set. Falls back gracefully to in-memory stores when `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are unset.
+- **Bug fixed:** `/api/repo-audit` no longer fails Turnstile for guests whose profile username is already verified in their signed `ga_guest` cookie.
 
 ### 6.3 Deferred Dashboard Tabs
 - `src/components/BrandStudioTab.tsx` and `src/components/RoadmapTab.tsx` remain `DEV` placeholders for future milestones.
@@ -200,4 +201,4 @@ This document tracks all verified security findings, stability fixes, UX polish,
 ## Deployment Configuration Reminders
 - Ensure **`AUTH_SECRET`** is set in Vercel (prevents signed cookies from resetting across cold starts).
 - Keep **`GITHUB_TOKEN`** fine-grained, public-only, read-only (zero private repo permissions).
-- Keep **`TURNSTILE_SECRET_KEY`** unset until Phase 6.1 is completed.
+- Keep **`TURNSTILE_SECRET_KEY`** paired with `TURNSTILE_SITE_KEY` in Vercel now that Phase 6.1 is implemented (deploy the widget before enabling the secret in production).
