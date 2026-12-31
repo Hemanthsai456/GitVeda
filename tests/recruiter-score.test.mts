@@ -394,4 +394,89 @@ describe("computeRecruiterScore (deterministic, zero-LLM)", () => {
     assert.match(pick.reason, /automated tests/i);
     assert.equal(pickBestFlagshipRepo([]), null);
   });
+
+  it("flags EXTERNAL_WORKFLOW_LIKELY as info-only for high-adoption non-GitHub workflows", () => {
+    const base = makeBaseData();
+    const normal = computeRecruiterScore(base);
+    assert.equal(
+      normal.integrityFlags.find((f) => f.code === "EXTERNAL_WORKFLOW_LIKELY"),
+      undefined,
+      "Normal profiles should not trigger EXTERNAL_WORKFLOW_LIKELY",
+    );
+
+    const externalWithoutCI = computeRecruiterScore(
+      makeBaseData({
+        totalStars: 12000,
+        totalForks: 1500,
+        flagshipInspections: [
+          makeInspection({ name: "kernel", full_name: "alice/kernel", hasCI: false, ciPassing: null }),
+        ],
+      }),
+    );
+    const ciFlag = externalWithoutCI.integrityFlags.find(
+      (f) => f.code === "EXTERNAL_WORKFLOW_LIKELY",
+    );
+    assert.ok(ciFlag && ciFlag.severity === "info");
+
+    const externalWithoutCollab = computeRecruiterScore(
+      makeBaseData({
+        totalStars: 6000,
+        totalForks: 600,
+        collaboration: {
+          mergedExternalPRs: 0,
+          codeReviewsGiven: 0,
+          issuesResolved: 0,
+          searchSucceeded: true,
+          prLinks: [],
+          reviewLinks: [],
+          issueLinks: [],
+        },
+      }),
+    );
+    const collabFlag = externalWithoutCollab.integrityFlags.find(
+      (f) => f.code === "EXTERNAL_WORKFLOW_LIKELY",
+    );
+    assert.ok(collabFlag && collabFlag.severity === "info");
+
+    // Verify the flag itself is purely informational and does not alter the numeric score
+    // (use the totalStars 5000 threshold since stars carry 0 points in the rubric)
+    const atThreshold = computeRecruiterScore(
+      makeBaseData({
+        totalStars: 5000,
+        totalForks: 2,
+        collaboration: {
+          mergedExternalPRs: 0,
+          codeReviewsGiven: 0,
+          issuesResolved: 0,
+          searchSucceeded: true,
+          prLinks: [],
+          reviewLinks: [],
+          issueLinks: [],
+        },
+      }),
+    );
+    const belowThreshold = computeRecruiterScore(
+      makeBaseData({
+        totalStars: 4999,
+        totalForks: 2,
+        collaboration: {
+          mergedExternalPRs: 0,
+          codeReviewsGiven: 0,
+          issuesResolved: 0,
+          searchSucceeded: true,
+          prLinks: [],
+          reviewLinks: [],
+          issueLinks: [],
+        },
+      }),
+    );
+    assert.ok(
+      atThreshold.integrityFlags.find((f) => f.code === "EXTERNAL_WORKFLOW_LIKELY"),
+    );
+    assert.equal(
+      belowThreshold.integrityFlags.find((f) => f.code === "EXTERNAL_WORKFLOW_LIKELY"),
+      undefined,
+    );
+    assert.equal(atThreshold.total, belowThreshold.total);
+  });
 });

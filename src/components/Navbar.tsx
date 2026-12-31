@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseGithubUrl } from "@/lib/github-url";
 import { setActiveUsername } from "@/lib/active-profile";
+import { fetchAuthSession, invalidateAuthSessionCache } from "@/lib/auth-client";
 import { TAB_PATHS } from "@/lib/routes";
 import {
   clearClientSettings,
@@ -72,15 +73,11 @@ export function Navbar({
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/session")
-      .then((r) => (r.ok ? r.json() : null))
+    fetchAuthSession()
       .then((data) => {
         if (!active || !data) return;
         setAuthUser(data.user ?? null);
         setAuthConfigured(Boolean(data.authConfigured));
-      })
-      .catch(() => {
-        // ignore session fetch failures
       });
     return () => {
       active = false;
@@ -89,6 +86,7 @@ export function Navbar({
 
   const handleSignOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
+    invalidateAuthSessionCache();
     setAuthUser(null);
     window.location.reload();
   };
@@ -112,10 +110,22 @@ export function Navbar({
   }, []);
 
   const commitSettings = () => {
-    saveGeminiApiKey(apiKey);
-    saveGithubToken(githubToken);
-    saveIncludePrivateAggregate(includePrivate);
-    setSavedTokenActive(githubToken.trim().length > 0);
+    const prev = loadClientSettings();
+    const nextGemini = apiKey.trim();
+    const nextGithub = githubToken.trim();
+    const changed =
+      nextGemini !== prev.geminiApiKey ||
+      nextGithub !== prev.githubToken ||
+      includePrivate !== prev.includePrivateAggregate;
+
+    if (changed) {
+      if (nextGemini !== prev.geminiApiKey) saveGeminiApiKey(nextGemini);
+      if (nextGithub !== prev.githubToken) saveGithubToken(nextGithub);
+      if (includePrivate !== prev.includePrivateAggregate) {
+        saveIncludePrivateAggregate(includePrivate);
+      }
+      setSavedTokenActive(nextGithub.length > 0);
+    }
     setSettingsOpen(false);
   };
 
@@ -202,6 +212,9 @@ export function Navbar({
                 <div className="relative w-52 lg:w-64">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                   <input
+                    id="navbar-search-input"
+                    name="username"
+                    aria-label="Analyze another GitHub user"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Analyze another GitHub user..."

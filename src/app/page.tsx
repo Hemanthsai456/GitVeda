@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseGithubUrl } from "@/lib/github-url";
 import { setActiveUsername } from "@/lib/active-profile";
+import { fetchAuthSession } from "@/lib/auth-client";
 import { TAB_PATHS } from "@/lib/routes";
 import { Navbar } from "@/components/Navbar";
 import {
@@ -45,15 +46,11 @@ export default function HomePage() {
     }
 
     let active = true;
-    fetch("/api/auth/session")
-      .then((r) => (r.ok ? r.json() : null))
+    fetchAuthSession()
       .then((data) => {
         if (!active || !data) return;
         setAuthUser(data.user ?? null);
         setAuthConfigured(Boolean(data.authConfigured));
-      })
-      .catch(() => {
-        // ignore
       });
     return () => {
       active = false;
@@ -149,6 +146,9 @@ export default function HomePage() {
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <input
+                  id="home-search-input"
+                  name="username"
+                  aria-label="GitHub username or profile URL"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="github.com/username or @username"
@@ -171,7 +171,7 @@ export default function HomePage() {
 
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
             <span>Try:</span>
-            {["shadcn", "leerob", "torvalds"].map((sample) => (
+            {["Hemanthsai456", "tiangolo", "torvalds"].map((sample) => (
               <button
                 key={sample}
                 type="button"
@@ -182,10 +182,16 @@ export default function HomePage() {
               </button>
             ))}
           </div>
+          <p className="mt-2 text-[11px] text-zinc-500">
+            Accepted formats:{" "}
+            <code className="font-mono text-zinc-300">username</code> ·{" "}
+            <code className="font-mono text-zinc-300">@username</code> ·{" "}
+            <code className="font-mono text-zinc-300">github.com/username</code> ·{" "}
+            <code className="font-mono text-zinc-300">https://github.com/username</code>
+          </p>
           <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
-            3 free guest searches per browser · Sign in with GitHub or add your own{" "}
-            <span className="font-medium text-emerald-400">GitHub token</span> /{" "}
-            <span className="font-medium text-emerald-400">Gemini key</span> in{" "}
+            3 free guest searches per browser · Sign in with GitHub or add a personal{" "}
+            <span className="font-medium text-emerald-400">GitHub token</span> in{" "}
             <span className="font-medium text-zinc-300">Settings</span> for unlimited scans.
           </p>
 

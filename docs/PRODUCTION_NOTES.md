@@ -68,33 +68,29 @@ This document tracks all verified security findings, stability fixes, UX polish,
 
 ---
 
-## Phase 3 — UX & Reliability Polish
+## Phase 3 — UX & Reliability Polish ✅ Completed
 
 *Quick, low-risk quality-of-life improvements.*
 
-### 3.1 Keep Existing Report Visible on Failed Refresh
+### 3.1 Keep Existing Report Visible on Failed Refresh ✅ Completed
 - **File:** `src/components/ProfileDashboard.tsx`
-- **Root cause:** Render logic checks `error` before `report`, so a transient Refresh failure replaces the already-loaded report with an error screen.
-- **Fix:** When `report !== null`, display refresh errors as a dismissible banner above the report instead of hiding it.
+- **Resolution:** Renders refresh/deep-scan errors as a dismissible banner above the existing report instead of hiding loaded data.
 
-### 3.2 Align Home Page Guest-Limit Copy with Server Rules
+### 3.2 Align Home Page Guest-Limit Copy with Server Rules ✅ Completed
 - **File:** `src/app/page.tsx`
-- **Root cause:** Copy says *"Sign in with GitHub or add your own GitHub token / Gemini key in Settings for unlimited scans"*, while `/api/analyze` only exempts GitHub Sign-In or a personal `githubToken` (not a Gemini key alone).
-- **Fix:** Clarify that unlimited scans require **GitHub Sign-In** or a **personal GitHub token** in Settings.
+- **Resolution:** Clarified that unlimited scans require **GitHub Sign-In** or a **personal GitHub token** in Settings (not a Gemini key alone).
 
-### 3.3 Add Branded `src/app/error.tsx` Error Boundary
+### 3.3 Add Branded `src/app/error.tsx` Error Boundary ✅ Completed
 - **File:** `src/app/error.tsx` *(new)*
-- **Fix:** Clean GitVeda recovery card with a **Try Again** button and link back to `/` instead of Next.js's default error page.
+- **Resolution:** Clean GitVeda recovery card with **Try Again** (`reset()`) and **Back to Home** (`/`).
 
-### 3.4 Use Deterministic `isStale` Timestamp in `RepositoriesTab`
+### 3.4 Use Deterministic `isStale` Timestamp in `RepositoriesTab` ✅ Completed
 - **File:** `src/components/RepositoriesTab.tsx`
-- **Root cause:** Compares `repo.pushed_at` against `Date.now()` directly during render.
-- **Fix:** Compare against `new Date(report.analyzedAt).getTime()` for pure, repeatable renders.
+- **Resolution:** Compares `repo.pushed_at` against `new Date(report.analyzedAt).getTime()` instead of `Date.now()`.
 
-### 3.5 Deduplicate `GET /api/auth/session` Calls
-- **Files:** `src/components/Navbar.tsx`, `src/app/page.tsx`, `src/components/ProfileDashboard.tsx`
-- **Root cause:** Both `Navbar` and the active page component fetch `/api/auth/session` independently on every mount.
-- **Fix:** Share session state via a lightweight React context or module-level promise cache.
+### 3.5 Deduplicate `GET /api/auth/session` Calls ✅ Completed
+- **Files:** `src/lib/auth-client.ts` *(new)*, `src/components/Navbar.tsx`, `src/app/page.tsx`, `src/components/ProfileDashboard.tsx`
+- **Resolution:** Shared in-flight promise + 30s TTL cache (`invalidateAuthSessionCache()` called on sign-out).
 
 ---
 
@@ -111,26 +107,21 @@ This document tracks all verified security findings, stability fixes, UX polish,
 
 ---
 
-## Phase 5 — Perceived Latency, Navigation & Modal UX Investigation
+## Phase 5 — Perceived Latency, Navigation & Modal UX Investigation ✅ Completed
 
-*Investigate and eliminate sluggish/jarring transitions when opening/closing Settings, opening Full Audit and returning, and moving across dashboard views.*
+*Eliminated sluggish/jarring transitions when opening/closing Settings and moving between Repositories and Full Audit.*
 
-### 5.1 Settings Modal Open/Close Latency & Cache Invalidation
-- **Files:** `src/components/Navbar.tsx`, `src/components/SettingsModal.tsx`, `src/components/ProfileDashboard.tsx`
-- **Root-cause areas to check:**
-  - Verify closing Settings only dispatches `SETTINGS_UPDATED_EVENT` (and clears `session-cache`) when a key/toggle **actually changed** — not on simply opening and clicking **Done** or **X**.
-  - Check whether `backdrop-blur-sm` + full-screen fixed overlay causes paint lag on lower-end GPUs.
-  - Add smooth, lightweight open/close transitions and `Escape` / click-outside close.
+### 5.1 Settings Modal Open/Close Latency & Cache Invalidation ✅ Completed
+- **Files:** `src/components/Navbar.tsx`, `src/components/SettingsModal.tsx`
+- **Root cause fixed:** Closing Settings unconditionally called all 3 `save*` helpers, dispatching `SETTINGS_UPDATED_EVENT` 3 times even when nothing changed — wiping the session cache and triggering full re-fetches!
+- **Resolution:** Diffs values before saving/dispatching, removes expensive `backdrop-blur-sm` overlay repaint, and adds `Escape` + click-outside close.
 
-### 5.2 Full Audit Open / Back Navigation Flow
-- **Files:** `src/components/RepositoriesTab.tsx`, `src/components/RepoAuditView.tsx`, `src/components/ActiveProfilePage.tsx`
-- **Root-cause areas to check:**
-  - Opening `/repo-audit` and navigating back to `/repos` should feel instant without flashing, re-fetching, or losing scroll/filter position (`mode`, `domainFilter`, `sortBy`, search query).
-  - Investigate whether client-side state, route transitions, or real network latency on `/api/repo-audit` causes the perceived lag (profile both API response time and React render time).
-  - Consider keeping repo audit view mounted cleanly or preserving filter & scroll state in `sessionStorage` / memory.
+### 5.2 Full Audit Open / Back Navigation Flow ✅ Completed
+- **File:** `src/components/RepositoriesTab.tsx`
+- **Resolution:** Preserves search query, filter pill, domain filter, sort mode, `Hide Archived` toggle, and scroll position in memory per profile so returning from `/repo-audit` restores the exact view immediately.
 
-### 5.3 Overall Navigation Smoothness & Render Profiling
-- Measure real render counts & paint timings across `/`, `/overview`, `/repos`, `/repo-audit`, and `SettingsModal` to distinguish true API latency from React/CSS UI lag, then fix both cleanly.
+### 5.3 Overall Navigation Smoothness ✅ Completed
+- **Resolution:** Combined with `window.history.replaceState` instant tab switching and `useLayoutEffect` cache hydration from Phase 4.
 
 ---
 

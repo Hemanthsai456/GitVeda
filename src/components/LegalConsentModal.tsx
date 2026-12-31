@@ -154,7 +154,7 @@ export function LegalConsentModal() {
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="mt-4 h-64 flex-1 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 text-xs leading-relaxed text-zinc-300"
+          className="mt-4 h-48 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 text-xs leading-relaxed text-zinc-300"
         >
           {activeTab === "terms" && (
             <div className="space-y-3">

@@ -102,10 +102,10 @@ export function Footer() {
               <li>
                 <button
                   type="button"
-                  onClick={() => openSampleProfile("shadcn")}
+                  onClick={() => openSampleProfile("tiangolo")}
                   className="transition-colors hover:text-emerald-400"
                 >
-                  Try @shadcn
+                  Try @tiangolo
                 </button>
               </li>
               <li className="pt-2 border-t border-zinc-800/70">

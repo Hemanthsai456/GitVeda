@@ -57,6 +57,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
     const run = async () => {
       const settings = loadClientSettings();
@@ -75,6 +76,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
         const res = await fetch("/api/repo-audit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             username,
             repo: repoName,
@@ -91,10 +93,11 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
         }
         setSessionCache(cacheKey, json as RepoAuditPayload);
         setData(json as RepoAuditPayload);
-      } catch {
-        if (!cancelled) {
-          setError("Network error while auditing repository.");
+      } catch (err) {
+        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) {
+          return;
         }
+        setError("Network error while auditing repository.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -103,6 +106,7 @@ export function RepoAuditView({ username, repoName }: RepoAuditViewProps) {
     run();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [username, repoName, settingsVersion]);
 

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { FullReport } from "@/lib/types";
 import { parseGithubUrl } from "@/lib/github-url";
 import { setActiveUsername } from "@/lib/active-profile";
+import { fetchAuthSession } from "@/lib/auth-client";
 import { TAB_PATHS } from "@/lib/routes";
 import { loadClientSettings, SETTINGS_UPDATED_EVENT } from "@/lib/client-settings";
 import { clearAllSessionCache, getSessionCache, setSessionCache } from "@/lib/session-cache";
@@ -63,20 +64,15 @@ export function ProfileDashboard({
       setHasByoToken(Boolean(loadClientSettings().githubToken.trim()));
     };
     syncToken();
-    fetch("/api/auth/session")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data) return;
-        setIsSignedIn(Boolean(data.user));
-        setAuthConfigured(Boolean(data.authConfigured));
-        if (data.guest) {
-          setGuestRemaining(data.guest.remaining);
-          setGuestLimit(data.guest.limit);
-        }
-      })
-      .catch(() => {
-        // ignore
-      });
+    fetchAuthSession().then((data) => {
+      if (!data) return;
+      setIsSignedIn(Boolean(data.user));
+      setAuthConfigured(Boolean(data.authConfigured));
+      if (data.guest) {
+        setGuestRemaining(data.guest.remaining);
+        setGuestLimit(data.guest.limit);
+      }
+    });
     window.addEventListener(SETTINGS_UPDATED_EVENT, syncToken);
     return () => window.removeEventListener(SETTINGS_UPDATED_EVENT, syncToken);
   }, [username]);
@@ -111,6 +107,7 @@ export function ProfileDashboard({
   }, [username, settingsVersion]);
 
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
     const run = async () => {
       const settings = loadClientSettings();
@@ -129,6 +126,7 @@ export function ProfileDashboard({
         const res = await fetch("/api/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             input: username,
             ...(settings.geminiApiKey ? { apiKey: settings.geminiApiKey } : {}),
@@ -162,10 +160,11 @@ export function ProfileDashboard({
         }
         setSessionCache(cacheKey, data as FullReport);
         setReport(data as FullReport);
-      } catch {
-        if (!cancelled) {
-          setError("Network error while analyzing profile.");
+      } catch (err) {
+        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) {
+          return;
         }
+        setError("Network error while analyzing profile.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -174,6 +173,7 @@ export function ProfileDashboard({
     run();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [username, settingsVersion]);
 
@@ -298,6 +298,9 @@ export function ProfileDashboard({
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
               <input
+                id="dashboard-search-input"
+                name="username"
+                aria-label="GitHub username or profile URL"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -382,7 +385,7 @@ export function ProfileDashboard({
               </Link>
             </div>
           </div>
-        ) : error ? (
+        ) : error && !report ? (
           <div className="mx-auto max-w-lg rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center">
             <h2 className="text-base font-semibold text-rose-200">Analysis Failed</h2>
             <p className="mt-2 text-xs text-rose-300">{error}</p>
@@ -396,6 +399,19 @@ export function ProfileDashboard({
           </div>
         ) : report ? (
           <div className="space-y-6">
+            {/* Keep loaded report visible if a Refresh or Deep Scan fails */}
+            {error && (
+              <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200 print:hidden">
+                <span>{error} Showing your previously loaded report.</span>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium text-rose-200 hover:bg-rose-500/20"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             {/* Overview-only top-right Export PDF button */}
             {activeTab === "overview" && (
               <>

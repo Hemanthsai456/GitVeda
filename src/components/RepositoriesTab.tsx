@@ -41,6 +41,17 @@ interface RepositoriesTabProps {
 type RepoFilterMode = "all" | "flagship" | "hygiene" | "no-readme";
 type RepoSortMode = "flagship" | "health" | "updated" | "stars" | "size";
 
+interface SavedRepoViewState {
+  filter: string;
+  mode: RepoFilterMode;
+  sortBy: RepoSortMode;
+  domainFilter: string;
+  hideArchived: boolean;
+  scrollY: number;
+}
+
+const repoViewStateCache = new Map<string, SavedRepoViewState>();
+
 const LANG_COLORS = [
   "bg-emerald-400",
   "bg-sky-400",
@@ -58,14 +69,49 @@ export function RepositoriesTab({
   refreshing = false,
 }: RepositoriesTabProps) {
   const { github, ai } = report;
-  const [filter, setFilter] = useState("");
-  const [mode, setMode] = useState<RepoFilterMode>("all");
-  const [sortBy, setSortBy] = useState<RepoSortMode>("flagship");
-  const [domainFilter, setDomainFilter] = useState<string>("all");
-  const [hideArchived, setHideArchived] = useState(false);
+  const loginKey = github.profile.login.toLowerCase();
+  const savedView = repoViewStateCache.get(loginKey);
+
+  const [filter, setFilter] = useState(savedView?.filter ?? "");
+  const [mode, setMode] = useState<RepoFilterMode>(savedView?.mode ?? "all");
+  const [sortBy, setSortBy] = useState<RepoSortMode>(savedView?.sortBy ?? "flagship");
+  const [domainFilter, setDomainFilter] = useState<string>(savedView?.domainFilter ?? "all");
+  const [hideArchived, setHideArchived] = useState(savedView?.hideArchived ?? false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [hasUserKey, setHasUserKey] = useState(false);
   const [hasUserGitHubToken, setHasUserGitHubToken] = useState(false);
+
+  // Restore scroll position when returning from /repo-audit.
+  useEffect(() => {
+    const scrollTarget = repoViewStateCache.get(loginKey)?.scrollY ?? 0;
+    if (scrollTarget > 0) {
+      requestAnimationFrame(() => window.scrollTo({ top: scrollTarget }));
+    }
+  }, [loginKey]);
+
+  // Persist current filters whenever they change.
+  useEffect(() => {
+    const prevScroll = repoViewStateCache.get(loginKey)?.scrollY ?? 0;
+    repoViewStateCache.set(loginKey, {
+      filter,
+      mode,
+      sortBy,
+      domainFilter,
+      hideArchived,
+      scrollY: prevScroll,
+    });
+  }, [loginKey, filter, mode, sortBy, domainFilter, hideArchived]);
+
+  const rememberScrollBeforeAudit = () => {
+    repoViewStateCache.set(loginKey, {
+      filter,
+      mode,
+      sortBy,
+      domainFilter,
+      hideArchived,
+      scrollY: window.scrollY,
+    });
+  };
 
   useEffect(() => {
     const sync = () => {
@@ -454,7 +500,10 @@ export function RepositoriesTab({
                             )}
                             <Link
                               href={REPO_AUDIT_PATH}
-                              onClick={() => setActiveRepo(github.profile.login, m.name)}
+                              onClick={() => {
+                                rememberScrollBeforeAudit();
+                                setActiveRepo(github.profile.login, m.name);
+                              }}
                               className="font-mono text-[11px] text-zinc-300 underline decoration-zinc-700 underline-offset-2 transition-colors hover:text-emerald-300 hover:decoration-emerald-400"
                             >
                               {m.name}
@@ -545,6 +594,9 @@ export function RepositoriesTab({
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
               <input
+                id="repo-filter-input"
+                name="repoFilter"
+                aria-label="Filter repositories by name, description, or tech"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter repos, tech..."
@@ -687,8 +739,9 @@ export function RepositoriesTab({
                 month: "short",
                 year: "numeric",
               });
+              const referenceMs = new Date(report.analyzedAt).getTime();
               const isStale =
-                Date.now() - new Date(repo.pushed_at).getTime() > 365 * 24 * 60 * 60 * 1000;
+                referenceMs - new Date(repo.pushed_at).getTime() > 365 * 24 * 60 * 60 * 1000;
 
               return (
                 <div
@@ -857,7 +910,10 @@ export function RepositoriesTab({
                       {(insp || hasUserKey) && (
                         <Link
                           href={REPO_AUDIT_PATH}
-                          onClick={() => setActiveRepo(github.profile.login, repo.name)}
+                          onClick={() => {
+                            rememberScrollBeforeAudit();
+                            setActiveRepo(github.profile.login, repo.name);
+                          }}
                           className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                             insp
                               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"

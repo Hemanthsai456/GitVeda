@@ -85,6 +85,18 @@ export function computeRecruiterScore(data: GitHubData): RecruiterScoreResult {
     });
   }
 
+  const hasMassiveAdoption = totalForks >= 500 || data.totalStars >= 5000;
+  const minimalGitHubCI = inspectedRepos.length > 0 && inspectedRepos.every((f) => !f.hasCI);
+  const minimalGitHubCollab = mergedPRs + reviews === 0;
+  if (hasMassiveAdoption && (minimalGitHubCI || minimalGitHubCollab)) {
+    integrityFlags.push({
+      severity: "info",
+      code: "EXTERNAL_WORKFLOW_LIKELY",
+      message:
+        "High external adoption detected with minimal GitHub-native CI or PR activity. Collaboration, testing, and releases likely happen outside GitHub (e.g., mailing lists, patch queues, or self-hosted CI).",
+    });
+  }
+
   // Data Sufficiency Gate
   const isInsufficient =
     activeRepos.length < 2 &&
