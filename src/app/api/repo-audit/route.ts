@@ -1,9 +1,20 @@
 import { NextResponse } from "next/server";
 import { GitHubApiError, inspectSingleRepo } from "@/lib/github";
 import { validateRouteRepoName, validateRouteUsername } from "@/lib/routes";
-import { guardApiRequest } from "@/lib/security";
+import { getAuthSession, isGitHubAuthConfigured } from "@/lib/auth";
+import {
+  buildGuestQuotaSetCookie,
+  evaluateGuestSearch,
+  readGuestQuota,
+} from "@/lib/guest-quota";
+import { checkRateLimit, getClientIp, guardApiRequest } from "@/lib/security";
 import { repoAuditPublicCache } from "@/lib/server-cache";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 import { parseRepoAuditRequestBody } from "@/lib/request-validation";
+import {
+  shouldBypassServerCache,
+  shouldCacheRepoAudit,
+} from "@/lib/cache-policy";
 
 export async function POST(request: Request) {
   const { blockedResponse, headers } = guardApiRequest(request, {
@@ -45,15 +56,81 @@ export async function POST(request: Request) {
 
     const userApiKey = body.apiKey?.trim() || "";
     const userToken = body.githubToken?.trim() || "";
+    const hasByoGitHubToken = userToken.length > 0;
+    const session = getAuthSession(request);
+    let nextGuestCookie: string | null = null;
+    let guestInfo: { used: number; limit: number; remaining: number } | null = null;
+
+    if (session) {
+      const userRl = checkRateLimit(`repo-audit:user:${session.id}`, 40, 10 * 60 * 1000);
+      if (!userRl.allowed) {
+        return NextResponse.json(
+          { error: `Rate limit reached. Please wait ${userRl.retryAfterSeconds}s and try again.` },
+          {
+            status: 429,
+            headers: {
+              ...headers,
+              "Retry-After": String(userRl.retryAfterSeconds),
+            },
+          },
+        );
+      }
+    } else if (!hasByoGitHubToken) {
+      const turnstile = await verifyTurnstileToken(undefined, getClientIp(request));
+      if (!turnstile.ok) {
+        return NextResponse.json(
+          { error: "Bot verification failed. Please refresh and try again." },
+          { status: 403, headers },
+        );
+      }
+
+      const guestStatus = readGuestQuota(request.headers.get("cookie"));
+      const evaluation = evaluateGuestSearch(guestStatus, username);
+      if (!evaluation.allowed) {
+        return NextResponse.json(
+          {
+            error: "You've used your 3 free guest profile allowances. Sign in with GitHub (read:user only) to continue, or add your own GitHub token in Settings.",
+            code: "GUEST_LIMIT_REACHED",
+            authConfigured: isGitHubAuthConfigured(),
+            guest: {
+              used: guestStatus.used,
+              limit: guestStatus.limit,
+              remaining: 0,
+            },
+          },
+          { status: 403, headers },
+        );
+      }
+      if (evaluation.nextStatus.used !== guestStatus.used) {
+        nextGuestCookie = buildGuestQuotaSetCookie(evaluation.nextStatus);
+      }
+      guestInfo = {
+        used: evaluation.nextStatus.used,
+        limit: evaluation.nextStatus.limit,
+        remaining: evaluation.nextStatus.remaining,
+      };
+    }
+
     const isPublicCacheable = !userApiKey && !userToken;
+    const allowBypass = shouldBypassServerCache({
+      refreshRequested: body.refresh === true,
+      isSignedIn: Boolean(session),
+      hasByoGitHubToken,
+    });
     const cacheKey = `repo-audit:${username.toLowerCase()}/${repo.toLowerCase()}`;
 
-    if (isPublicCacheable && body.refresh !== true) {
+    if (isPublicCacheable && !allowBypass) {
       const cached = repoAuditPublicCache.get<Record<string, unknown>>(cacheKey);
       if (cached) {
-        return NextResponse.json(cached, {
-          headers: { ...headers, "X-Cache": "HIT" },
+        const res = NextResponse.json(cached, {
+          headers: {
+            ...headers,
+            "X-Cache": "HIT",
+            ...(guestInfo ? { "X-Guest-Remaining": String(guestInfo.remaining) } : {}),
+          },
         });
+        if (nextGuestCookie) res.headers.append("Set-Cookie", nextGuestCookie);
+        return res;
       }
     }
 
@@ -68,18 +145,31 @@ export async function POST(request: Request) {
       auditedAt: new Date().toISOString(),
     };
 
-    if (isPublicCacheable) {
+    const canStoreCache = shouldCacheRepoAudit({
+      isPublicCacheable,
+      rateLimited: result.rateLimited,
+    });
+    if (canStoreCache) {
       repoAuditPublicCache.set(cacheKey, payload);
     }
 
-    return NextResponse.json(payload, {
-      headers: { ...headers, "X-Cache": isPublicCacheable ? "MISS" : "BYPASS" },
+    const res = NextResponse.json(payload, {
+      headers: {
+        ...headers,
+        "X-Cache": canStoreCache ? "MISS" : isPublicCacheable ? "SKIP-PARTIAL" : "BYPASS",
+        ...(guestInfo ? { "X-Guest-Remaining": String(guestInfo.remaining) } : {}),
+      },
     });
+    if (nextGuestCookie) res.headers.append("Set-Cookie", nextGuestCookie);
+    return res;
   } catch (err) {
-    const status = err instanceof GitHubApiError ? err.status : 500;
-    const message =
-      err instanceof Error ? err.message : "Could not audit repository.";
-    console.error("[repo-audit] Failed:", message);
-    return NextResponse.json({ error: message }, { status, headers });
+    if (err instanceof GitHubApiError) {
+      return NextResponse.json({ error: err.message }, { status: err.status, headers });
+    }
+    console.error("[repo-audit] Unexpected error:", err);
+    return NextResponse.json(
+      { error: "Could not audit repository." },
+      { status: 500, headers },
+    );
   }
 }

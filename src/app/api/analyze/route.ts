@@ -12,6 +12,10 @@ import { checkRateLimit, getClientIp, guardApiRequest } from "@/lib/security";
 import { analyzePublicCache } from "@/lib/server-cache";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { parseAnalyzeRequestBody } from "@/lib/request-validation";
+import {
+  shouldBypassServerCache,
+  shouldCacheAnalyzeReport,
+} from "@/lib/cache-policy";
 import type { FullReport } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -108,9 +112,31 @@ export async function POST(request: Request) {
     }
 
     const isPublicCacheable = !userApiKey && !userToken && body.deepScanAllRepos !== true;
+    const allowBypass = shouldBypassServerCache({
+      refreshRequested: body.refresh === true,
+      isSignedIn: Boolean(session),
+      hasByoGitHubToken,
+    });
+    if (allowBypass && session && !hasByoGitHubToken) {
+      const refreshRl = checkRateLimit(`analyze-refresh:${session.id}`, 3, 5 * 60 * 1000);
+      if (!refreshRl.allowed) {
+        return NextResponse.json(
+          {
+            error: `Please wait ${refreshRl.retryAfterSeconds}s before refreshing again.`,
+          },
+          {
+            status: 429,
+            headers: {
+              ...headers,
+              "Retry-After": String(refreshRl.retryAfterSeconds),
+            },
+          },
+        );
+      }
+    }
     const cacheKey = `analyze:${parsed.username.toLowerCase()}`;
 
-    if (isPublicCacheable && body.refresh !== true) {
+    if (isPublicCacheable && !allowBypass) {
       const cached = analyzePublicCache.get<FullReport>(cacheKey);
       if (cached) {
         const res = NextResponse.json(cached, {
@@ -171,23 +197,32 @@ export async function POST(request: Request) {
       analyzedAt: new Date().toISOString(),
     };
 
-    if (isPublicCacheable) {
+    const canStoreCache = shouldCacheAnalyzeReport({
+      isPublicCacheable,
+      rateLimitedPartial: github.analysisMeta?.rateLimitedPartial,
+      searchSucceeded: github.collaboration?.searchSucceeded,
+    });
+    if (canStoreCache) {
       analyzePublicCache.set(cacheKey, report);
     }
 
     const res = NextResponse.json(report, {
       headers: {
         ...headers,
-        "X-Cache": isPublicCacheable ? "MISS" : "BYPASS",
+        "X-Cache": canStoreCache ? "MISS" : isPublicCacheable ? "SKIP-PARTIAL" : "BYPASS",
         ...(guestInfo ? { "X-Guest-Remaining": String(guestInfo.remaining) } : {}),
       },
     });
     if (nextGuestCookie) res.headers.append("Set-Cookie", nextGuestCookie);
     return res;
   } catch (err) {
-    const status = err instanceof GitHubApiError ? err.status : 500;
-    const message =
-      err instanceof Error ? err.message : "Unexpected error analyzing profile.";
-    return NextResponse.json({ error: message }, { status, headers });
+    if (err instanceof GitHubApiError) {
+      return NextResponse.json({ error: err.message }, { status: err.status, headers });
+    }
+    console.error("[analyze] Unexpected error:", err);
+    return NextResponse.json(
+      { error: "Unexpected error analyzing profile." },
+      { status: 500, headers },
+    );
   }
 }

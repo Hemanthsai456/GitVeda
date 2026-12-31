@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --test tests/recruiter-score.test.mts tests/flagship-and-routes.test.mts tests/repo-score.test.mts tests/repo-audit-ai.test.mts tests/repo-export.test.mts tests/security.test.mts tests/guest-quota.test.mts tests/security-hardening.test.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

@@ -17,6 +17,11 @@ import {
   parseAnalyzeRequestBody,
   parseRepoAuditRequestBody,
 } from "../src/lib/request-validation.ts";
+import {
+  shouldBypassServerCache,
+  shouldCacheAnalyzeReport,
+  shouldCacheRepoAudit,
+} from "../src/lib/cache-policy.ts";
 
 describe("1.1 ReDoS-safe README parsing", () => {
   it("handles 100k+ repeated pathological patterns in linear time (<150ms)", () => {
@@ -238,5 +243,49 @@ describe("1.4 API request body validation", () => {
       refresh: false,
     });
     assert.equal(okAudit.ok, true);
+  });
+});
+
+describe("2.1 & 2.2 cache & refresh policy", () => {
+  it("ignores refresh=true for anonymous guests and allows signed-in or BYO-token users", () => {
+    assert.equal(
+      shouldBypassServerCache({ refreshRequested: true, isSignedIn: false, hasByoGitHubToken: false }),
+      false,
+    );
+    assert.equal(
+      shouldBypassServerCache({ refreshRequested: false, isSignedIn: true, hasByoGitHubToken: false }),
+      false,
+    );
+    assert.equal(
+      shouldBypassServerCache({ refreshRequested: true, isSignedIn: true, hasByoGitHubToken: false }),
+      true,
+    );
+    assert.equal(
+      shouldBypassServerCache({ refreshRequested: true, isSignedIn: false, hasByoGitHubToken: true }),
+      true,
+    );
+  });
+
+  it("refuses to cache partial or rate-limited public reports", () => {
+    assert.equal(
+      shouldCacheAnalyzeReport({ isPublicCacheable: true, rateLimitedPartial: false, searchSucceeded: true }),
+      true,
+    );
+    assert.equal(
+      shouldCacheAnalyzeReport({ isPublicCacheable: true, rateLimitedPartial: true, searchSucceeded: true }),
+      false,
+    );
+    assert.equal(
+      shouldCacheAnalyzeReport({ isPublicCacheable: true, rateLimitedPartial: false, searchSucceeded: false }),
+      false,
+    );
+    assert.equal(
+      shouldCacheAnalyzeReport({ isPublicCacheable: false, rateLimitedPartial: false, searchSucceeded: true }),
+      false,
+    );
+
+    assert.equal(shouldCacheRepoAudit({ isPublicCacheable: true, rateLimited: false }), true);
+    assert.equal(shouldCacheRepoAudit({ isPublicCacheable: true, rateLimited: true }), false);
+    assert.equal(shouldCacheRepoAudit({ isPublicCacheable: false, rateLimited: false }), false);
   });
 });
