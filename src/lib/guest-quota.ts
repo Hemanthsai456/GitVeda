@@ -1,5 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+export interface RedisGuestQuotaClient {
+  sismember: (key: string, member: string) => Promise<number>;
+  scard: (key: string) => Promise<number>;
+  sadd: (key: string, member: string) => Promise<number>;
+  pexpire: (key: string, milliseconds: number) => Promise<number>;
+}
+
 export const GUEST_FREE_SEARCHES = 3;
 export const GUEST_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const GUEST_COOKIE_NAME = "ga_guest";
@@ -147,4 +154,66 @@ export function buildGuestQuotaSetCookie(
   );
   const maxAge = Math.max(60, Math.ceil((status.resetAt - Date.now()) / 1000));
   return `${GUEST_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${isProd ? "; Secure" : ""}`;
+}
+
+export interface GuestIpQuotaResult {
+  allowed: boolean;
+  used: number;
+  limit: number;
+  remaining: number;
+}
+
+let warnedRedisGuestQuota = false;
+
+/**
+ * Shared IP-backed guest quota stored in Upstash Redis when configured.
+ * Prevents bypassing the 3-search guest cap by clearing cookies or using Incognito.
+ * Fails open cleanly (leaving signed cookie enforcement active) if Redis is unset or unreachable.
+ */
+export async function evaluateGuestIpQuota(
+  ip: string,
+  username: string,
+  limit = GUEST_FREE_SEARCHES,
+  windowMs = GUEST_WINDOW_MS,
+  redis: RedisGuestQuotaClient | null = null,
+): Promise<GuestIpQuotaResult> {
+  if (!redis || !ip || ip === "local") {
+    return { allowed: true, used: 0, limit, remaining: limit };
+  }
+
+  const normalized = username.trim().toLowerCase();
+  const key = `gv:guest:ip:${ip}`;
+  try {
+    const alreadySeen = await redis.sismember(key, normalized);
+    const currentCount = await redis.scard(key);
+    if (alreadySeen === 1) {
+      const used = Math.min(limit, currentCount);
+      return {
+        allowed: true,
+        used,
+        limit,
+        remaining: Math.max(0, limit - used),
+      };
+    }
+    if (currentCount >= limit) {
+      return { allowed: false, used: limit, limit, remaining: 0 };
+    }
+    await redis.sadd(key, normalized);
+    if (currentCount === 0) {
+      await redis.pexpire(key, windowMs);
+    }
+    const nextUsed = Math.min(limit, currentCount + 1);
+    return {
+      allowed: true,
+      used: nextUsed,
+      limit,
+      remaining: Math.max(0, limit - nextUsed),
+    };
+  } catch (err) {
+    if (!warnedRedisGuestQuota) {
+      warnedRedisGuestQuota = true;
+      console.warn("[guest-quota] Redis IP quota error; falling back to signed cookie:", err);
+    }
+    return { allowed: true, used: 0, limit, remaining: limit };
+  }
 }

@@ -4,11 +4,13 @@ import { validateRouteRepoName, validateRouteUsername } from "@/lib/routes";
 import { getAuthSession, isGitHubAuthConfigured } from "@/lib/auth";
 import {
   buildGuestQuotaSetCookie,
+  evaluateGuestIpQuota,
   evaluateGuestSearch,
   readGuestQuota,
 } from "@/lib/guest-quota";
-import { checkRateLimit, getClientIp, guardApiRequest } from "@/lib/security";
+import { checkRateLimitAsync, getClientIp, guardApiRequestAsync } from "@/lib/security";
 import { repoAuditPublicCache } from "@/lib/server-cache";
+import { getRedis } from "@/lib/redis";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { parseRepoAuditRequestBody } from "@/lib/request-validation";
 import {
@@ -17,11 +19,12 @@ import {
 } from "@/lib/cache-policy";
 
 export async function POST(request: Request) {
-  const { blockedResponse, headers } = guardApiRequest(request, {
+  const redis = getRedis();
+  const { blockedResponse, headers } = await guardApiRequestAsync(request, {
     name: "repo-audit",
     limit: 30,
     windowMs: 10 * 60 * 1000,
-  });
+  }, redis);
   if (blockedResponse) return blockedResponse;
 
   try {
@@ -62,7 +65,7 @@ export async function POST(request: Request) {
     let guestInfo: { used: number; limit: number; remaining: number } | null = null;
 
     if (session) {
-      const userRl = checkRateLimit(`repo-audit:user:${session.id}`, 40, 10 * 60 * 1000);
+      const userRl = await checkRateLimitAsync(`repo-audit:user:${session.id}`, 40, 10 * 60 * 1000, Date.now(), redis);
       if (!userRl.allowed) {
         return NextResponse.json(
           { error: `Rate limit reached. Please wait ${userRl.retryAfterSeconds}s and try again.` },
@@ -76,24 +79,34 @@ export async function POST(request: Request) {
         );
       }
     } else if (!hasByoGitHubToken) {
-      const turnstile = await verifyTurnstileToken(undefined, getClientIp(request));
-      if (!turnstile.ok) {
-        return NextResponse.json(
-          { error: "Bot verification failed. Please refresh and try again." },
-          { status: 403, headers },
-        );
+      const guestStatus = readGuestQuota(request.headers.get("cookie"));
+      const normalizedUsername = username.toLowerCase();
+      // Guests who already passed Turnstile on /api/analyze hold this username
+      // inside their server-signed HttpOnly cookie; avoid rejecting valid audits.
+      const alreadyVerifiedForProfile = guestStatus.seen.includes(normalizedUsername);
+      if (!alreadyVerifiedForProfile) {
+        const turnstile = await verifyTurnstileToken(undefined, getClientIp(request));
+        if (!turnstile.ok) {
+          return NextResponse.json(
+            { error: "Bot verification failed. Please refresh and try again." },
+            { status: 403, headers },
+          );
+        }
       }
 
-      const guestStatus = readGuestQuota(request.headers.get("cookie"));
       const evaluation = evaluateGuestSearch(guestStatus, username);
-      if (!evaluation.allowed) {
+      const ipQuota = evaluation.allowed
+        ? await evaluateGuestIpQuota(getClientIp(request), username, guestStatus.limit, undefined, redis)
+        : { allowed: false, used: guestStatus.limit, limit: guestStatus.limit, remaining: 0 };
+
+      if (!evaluation.allowed || !ipQuota.allowed) {
         return NextResponse.json(
           {
             error: "You've used your 3 free guest profile allowances. Sign in with GitHub (read:user only) to continue, or add your own GitHub token in Settings.",
             code: "GUEST_LIMIT_REACHED",
             authConfigured: isGitHubAuthConfigured(),
             guest: {
-              used: guestStatus.used,
+              used: Math.max(guestStatus.used, ipQuota.used),
               limit: guestStatus.limit,
               remaining: 0,
             },
@@ -104,10 +117,11 @@ export async function POST(request: Request) {
       if (evaluation.nextStatus.used !== guestStatus.used) {
         nextGuestCookie = buildGuestQuotaSetCookie(evaluation.nextStatus);
       }
+      const effectiveRemaining = Math.min(evaluation.nextStatus.remaining, ipQuota.remaining);
       guestInfo = {
-        used: evaluation.nextStatus.used,
+        used: guestStatus.limit - effectiveRemaining,
         limit: evaluation.nextStatus.limit,
-        remaining: evaluation.nextStatus.remaining,
+        remaining: effectiveRemaining,
       };
     }
 
@@ -120,7 +134,7 @@ export async function POST(request: Request) {
     const cacheKey = `repo-audit:${username.toLowerCase()}/${repo.toLowerCase()}`;
 
     if (isPublicCacheable && !allowBypass) {
-      const cached = repoAuditPublicCache.get<Record<string, unknown>>(cacheKey);
+      const cached = await repoAuditPublicCache.getAsync<Record<string, unknown>>(cacheKey, redis);
       if (cached) {
         const res = NextResponse.json(cached, {
           headers: {
@@ -150,7 +164,7 @@ export async function POST(request: Request) {
       rateLimited: result.rateLimited,
     });
     if (canStoreCache) {
-      repoAuditPublicCache.set(cacheKey, payload);
+      await repoAuditPublicCache.setAsync(cacheKey, payload, redis);
     }
 
     const res = NextResponse.json(payload, {

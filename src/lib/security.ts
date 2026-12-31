@@ -1,9 +1,16 @@
+export interface RedisRateLimitClient {
+  incr: (key: string) => Promise<number>;
+  pexpire: (key: string, milliseconds: number) => Promise<number>;
+  pttl: (key: string) => Promise<number>;
+}
+
 interface Bucket {
   timestamps: number[];
 }
 
 const buckets = new Map<string, Bucket>();
 const MAX_BUCKETS = 5000;
+let warnedRedisRateLimit = false;
 
 export interface RateLimitConfig {
   /** Unique route identifier (e.g. "analyze", "repo-audit", "ideas") */
@@ -89,6 +96,54 @@ export function resetRateLimitBuckets(): void {
 }
 
 /**
+ * Distributed rate limiter backed by Upstash Redis when configured,
+ * with automatic fallback to the in-memory sliding window limiter.
+ */
+export async function checkRateLimitAsync(
+  key: string,
+  limit: number,
+  windowMs: number,
+  now = Date.now(),
+  redis: RedisRateLimitClient | null = null,
+): Promise<RateLimitResult> {
+  if (!redis) {
+    return checkRateLimit(key, limit, windowMs, now);
+  }
+
+  const windowBucket = Math.floor(now / windowMs);
+  const redisKey = `gv:rl:${key}:${windowBucket}`;
+  try {
+    const count = await redis.incr(redisKey);
+    if (count === 1) {
+      await redis.pexpire(redisKey, windowMs);
+    }
+    if (count > limit) {
+      const pttl = await redis.pttl(redisKey);
+      const retryAfterSeconds =
+        pttl > 0 ? Math.max(1, Math.ceil(pttl / 1000)) : Math.max(1, Math.ceil(windowMs / 1000));
+      return {
+        allowed: false,
+        limit,
+        remaining: 0,
+        retryAfterSeconds,
+      };
+    }
+    return {
+      allowed: true,
+      limit,
+      remaining: Math.max(0, limit - count),
+      retryAfterSeconds: 0,
+    };
+  } catch (err) {
+    if (!warnedRedisRateLimit) {
+      warnedRedisRateLimit = true;
+      console.warn("[security] Redis rate limit error; falling back to in-memory:", err);
+    }
+    return checkRateLimit(key, limit, windowMs, now);
+  }
+}
+
+/**
  * Rejects cross-origin POST requests from unexpected third-party domains.
  * Allows requests with matching Host header or explicit ALLOWED_ORIGINS entries.
  */
@@ -136,6 +191,44 @@ export function guardApiRequest(
 
   const ip = getClientIp(request);
   const rl = checkRateLimit(`${config.name}:${ip}`, config.limit, config.windowMs);
+  const headers: Record<string, string> = {
+    "X-RateLimit-Limit": String(rl.limit),
+    "X-RateLimit-Remaining": String(rl.remaining),
+  };
+
+  if (!rl.allowed) {
+    headers["Retry-After"] = String(rl.retryAfterSeconds);
+    return {
+      blockedResponse: Response.json(
+        {
+          error: `Too many requests. Please wait ${rl.retryAfterSeconds}s and try again.`,
+        },
+        { status: 429, headers },
+      ),
+      headers,
+    };
+  }
+
+  return { blockedResponse: null, headers };
+}
+
+export async function guardApiRequestAsync(
+  request: Request,
+  config: RateLimitConfig,
+  redis: RedisRateLimitClient | null = null,
+): Promise<{ blockedResponse: Response | null; headers: Record<string, string> }> {
+  if (!isAllowedOrigin(request)) {
+    return {
+      blockedResponse: Response.json(
+        { error: "Cross-origin requests are not permitted." },
+        { status: 403 },
+      ),
+      headers: {},
+    };
+  }
+
+  const ip = getClientIp(request);
+  const rl = await checkRateLimitAsync(`${config.name}:${ip}`, config.limit, config.windowMs, Date.now(), redis);
   const headers: Record<string, string> = {
     "X-RateLimit-Limit": String(rl.limit),
     "X-RateLimit-Remaining": String(rl.remaining),

@@ -5,11 +5,13 @@ import { runGeminiAnalysis } from "@/lib/gemini";
 import { getAuthSession, isGitHubAuthConfigured } from "@/lib/auth";
 import {
   buildGuestQuotaSetCookie,
+  evaluateGuestIpQuota,
   evaluateGuestSearch,
   readGuestQuota,
 } from "@/lib/guest-quota";
-import { checkRateLimit, getClientIp, guardApiRequest } from "@/lib/security";
+import { checkRateLimitAsync, getClientIp, guardApiRequestAsync } from "@/lib/security";
 import { analyzePublicCache } from "@/lib/server-cache";
+import { getRedis } from "@/lib/redis";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { parseAnalyzeRequestBody } from "@/lib/request-validation";
 import {
@@ -19,11 +21,12 @@ import {
 import type { FullReport } from "@/lib/types";
 
 export async function POST(request: Request) {
-  const { blockedResponse, headers } = guardApiRequest(request, {
+  const redis = getRedis();
+  const { blockedResponse, headers } = await guardApiRequestAsync(request, {
     name: "analyze",
     limit: 15,
     windowMs: 10 * 60 * 1000,
-  });
+  }, redis);
   if (blockedResponse) return blockedResponse;
 
   try {
@@ -60,7 +63,7 @@ export async function POST(request: Request) {
 
     if (session) {
       // Signed-in GitHub user: higher per-user rate limit, no guest search cap.
-      const userRl = checkRateLimit(`analyze:user:${session.id}`, 20, 10 * 60 * 1000);
+      const userRl = await checkRateLimitAsync(`analyze:user:${session.id}`, 20, 10 * 60 * 1000, Date.now(), redis);
       if (!userRl.allowed) {
         return NextResponse.json(
           { error: `Rate limit reached. Please wait ${userRl.retryAfterSeconds}s and try again.` },
@@ -85,17 +88,23 @@ export async function POST(request: Request) {
         );
       }
 
-      // Guest browser allowance: 3 free unique profile searches per 24h (signed HttpOnly cookie).
+      // Guest browser allowance: 3 free unique profile searches per 24h
+      // (signed HttpOnly cookie + shared Upstash Redis IP counter when configured).
+      const clientIp = getClientIp(request);
       const guestStatus = readGuestQuota(request.headers.get("cookie"));
       const evaluation = evaluateGuestSearch(guestStatus, parsed.username);
-      if (!evaluation.allowed) {
+      const ipQuota = evaluation.allowed
+        ? await evaluateGuestIpQuota(clientIp, parsed.username, guestStatus.limit, undefined, redis)
+        : { allowed: false, used: guestStatus.limit, limit: guestStatus.limit, remaining: 0 };
+
+      if (!evaluation.allowed || !ipQuota.allowed) {
         return NextResponse.json(
           {
             error: "You've used your 3 free guest searches. Sign in with GitHub (read:user only) to continue, or add your own GitHub token in Settings.",
             code: "GUEST_LIMIT_REACHED",
             authConfigured: isGitHubAuthConfigured(),
             guest: {
-              used: guestStatus.used,
+              used: Math.max(guestStatus.used, ipQuota.used),
               limit: guestStatus.limit,
               remaining: 0,
             },
@@ -104,10 +113,11 @@ export async function POST(request: Request) {
         );
       }
       nextGuestCookie = buildGuestQuotaSetCookie(evaluation.nextStatus);
+      const effectiveRemaining = Math.min(evaluation.nextStatus.remaining, ipQuota.remaining);
       guestInfo = {
-        used: evaluation.nextStatus.used,
+        used: guestStatus.limit - effectiveRemaining,
         limit: evaluation.nextStatus.limit,
-        remaining: evaluation.nextStatus.remaining,
+        remaining: effectiveRemaining,
       };
     }
 
@@ -118,7 +128,7 @@ export async function POST(request: Request) {
       hasByoGitHubToken,
     });
     if (allowBypass && session && !hasByoGitHubToken) {
-      const refreshRl = checkRateLimit(`analyze-refresh:${session.id}`, 3, 5 * 60 * 1000);
+      const refreshRl = await checkRateLimitAsync(`analyze-refresh:${session.id}`, 3, 5 * 60 * 1000, Date.now(), redis);
       if (!refreshRl.allowed) {
         return NextResponse.json(
           {
@@ -137,7 +147,7 @@ export async function POST(request: Request) {
     const cacheKey = `analyze:${parsed.username.toLowerCase()}`;
 
     if (isPublicCacheable && !allowBypass) {
-      const cached = analyzePublicCache.get<FullReport>(cacheKey);
+      const cached = await analyzePublicCache.getAsync<FullReport>(cacheKey, redis);
       if (cached) {
         const res = NextResponse.json(cached, {
           headers: {
@@ -203,7 +213,7 @@ export async function POST(request: Request) {
       searchSucceeded: github.collaboration?.searchSucceeded,
     });
     if (canStoreCache) {
-      analyzePublicCache.set(cacheKey, report);
+      await analyzePublicCache.setAsync(cacheKey, report, redis);
     }
 
     const res = NextResponse.json(report, {
