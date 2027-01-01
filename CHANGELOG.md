@@ -2,6 +2,28 @@
 
 All notable changes to **GitVeda** follow [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [1.2.0] - 2026-12-31
+
+### Added
+- **Upstash Redis integration** (`src/lib/redis.ts`, `@upstash/redis`): optional distributed rate limiting (`checkRateLimitAsync`, `guardApiRequestAsync`), L1+L2 public response caching (15-min Redis TTL), and IP-backed guest quota (`evaluateGuestIpQuota`), with clean in-memory fallback when unconfigured.
+- **Cloudflare Turnstile client widget** (`src/components/TurnstileWidget.tsx`, `src/lib/turnstile-client.ts`): dark-mode `interaction-only` explicit widget for anonymous guests with one-shot token handoff from `/` to `/overview` and automatic reset after each request.
+- **Page-only canonical routing** (`/overview`, `/repos`, `/repo-audit`, `/brand`, `/roadmap`) via `src/lib/active-profile.ts`, with seamless legacy `/m/...` handoff and instant `history.replaceState` tab switching.
+- **`EXTERNAL_WORKFLOW_LIKELY` info flag** (`src/lib/git-score.ts`) highlighting high-adoption profiles where CI/collaboration primarily happens outside GitHub (zero score penalty).
+- Branded `src/app/error.tsx` recovery boundary and deduplicated `fetchAuthSession()` client cache (`src/lib/auth-client.ts`).
+- Test suite expanded to **47 tests across 18 suites** (`npm test`).
+
+### Fixed
+- Fixed `/api/repo-audit` guest Turnstile check rejecting valid audits when the profile was already verified in the signed `ga_guest` cookie.
+- Fixed Settings modal triggering unnecessary session-cache clears and `/api/analyze` re-fetches on close with no changes.
+- Preserved repository filters, sort state, and scroll position across `/repo-audit` round-trips.
+- Kept loaded Overview reports visible with a dismissible error banner when Refresh or Deep Scan fails.
+- Tightened `LegalConsentModal` scroll gating on desktop viewports and aligned Home guest-limit copy with server rules.
+
+### Changed
+- Renamed `NEXT_PUBLIC_TURNSTILE_SITE_KEY` to runtime server env var `TURNSTILE_SITE_KEY` (served via `/api/auth/session`).
+- Enforced guest limits on `/api/repo-audit`, ignored anonymous `refresh: true`, skipped caching partial/rate-limited responses (`X-Cache: SKIP-PARTIAL`), and masked unexpected `500` errors.
+- Updated Home sample chips to `@Hemanthsai456`, `@tiangolo`, and `@torvalds` (footer link updated to `Try @tiangolo`).
+
 ## [1.1.0] - 2026-12-30
 
 ### Security
