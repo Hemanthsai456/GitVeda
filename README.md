@@ -10,8 +10,9 @@ GitVeda is a Next.js 15 web application that analyzes any public GitHub profile 
 
 - **1000-Point Deterministic Recruiter-Signal Index**: Evaluates 4 independent, evidence-linked pillars (`Engineering Craft & Hygiene`, `Third-Party Validation & Collaboration`, `Flagship System Depth & Ownership`, `Recruiter Navigation & Cadence`) with zero LLM dependency, clickable proof links, a **Confidence** badge (`High`/`Medium`/`Low`), a click-triggered **Score Band Guide** with research disclaimer, and an `INSUFFICIENT_PUBLIC_DATA` state for sparse/private-work profiles.
 - **Domain-Fair Flagship Ranking (`src/lib/flagship-ranker.ts`)**: Filters out non-project repos (profile READMEs, portfolios, `*.github.io`, dotfiles, awesome lists, DSA/notes, sandboxes), shortlists the top 12 real projects (recency + care + soft pinned boost), and evaluates across **11 domains** (`Data Analytics / BI`, `ML / AI`, `Data Engineering / ETL`, `Full-Stack App`, `API / Backend`, `Frontend / UI`, `CLI / DevTool`, `Library / SDK`, `Systems / Infra`, `Mobile App`, `Automation / Other`) - using Gemini when available and a full deterministic fallback when unavailable. Surfaces close runners-up as **Near Flagship** repos.
-- **Clean, Validated URL Routing**: Pretty canonical routes (`/m/{username}`, `/m/{username}/repos`, `/m/{username}/repos/{repo}`, `/m/{username}/brand`, `/m/{username}/roadmap`) with strict server-side validation, safe legacy redirect from `/dashboard?user=...&tab=...`, custom 404 page, and HTTP security headers.
-- **Independent Repo Health Score & Full-Screen Audit**: Dedicated `/m/{username}/repos/{repo}` audit page scoring any repository `0-100` across documentation, tests/CI, reproducibility, standards, and maintenance (with domain-fair Data/ML vs Software weights) plus an optional Gemini-enhanced critique with bounded `±5` qualitative context and deterministic fallback.
+- **Page-Only Canonical Routing**: Clean URLs (`/overview`, `/repos`, `/repo-audit`, `/brand`, `/roadmap`) that keep GitHub usernames and repo names out of the URL bar, with instant `history.replaceState` tab switching and seamless legacy `/m/...` handoff.
+- **Independent Repo Health Score & Full-Screen Audit**: Dedicated `/repo-audit` page scoring any repository `0-100` across documentation, tests/CI, reproducibility, standards, and maintenance (with domain-fair Data/ML vs Software weights) plus an optional Gemini-enhanced critique with bounded `±5` qualitative context and deterministic fallback.
+- **Optional Upstash Redis & Cloudflare Turnstile**: Distributed rate limiting, L1+L2 public caching (15-min Redis TTL), IP-backed guest quota (`@upstash/redis` with automatic in-memory fallback), and an `interaction-only` Turnstile widget for anonymous guests (`TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`).
 - **User-Token Deep Scan All Repos**: Adding your own read-only GitHub PAT in **Settings** unlocks an explicit **Deep Scan All Repos** button (inspects up to 30 non-flagship repos in batches of 5) without consuming server API quota.
 - **Two-Tier In-Session Caching**: Primary in-memory `Map` + `sessionStorage` backup keeps navigation between Overview, Repositories, and Repo Audit pages instant (15-minute TTL).
 - **Two-Mode GitHub Token Handling & Privacy Guards**: Public scans work with optional server `GITHUB_TOKEN` or unauthenticated REST. Users can also add their own read-only GitHub PAT (`sessionStorage`, `cache: "no-store"`) and optional Gemini API key (`localStorage`) in **Settings** for higher rate limits, full GraphQL contribution history, and extra privacy (cross-user private repos are strictly stripped).
@@ -61,7 +62,7 @@ Open [http://localhost:3000](http://localhost:3000) and enter any GitHub usernam
 
 ```bash
 npx tsc --noEmit
-node --test tests/recruiter-score.test.mts tests/flagship-and-routes.test.mts tests/repo-score.test.mts tests/repo-audit-ai.test.mts tests/repo-export.test.mts
+npm test
 npm run lint
 npm run build
 ```
@@ -70,12 +71,14 @@ npm run build
 
 ## Documentation
 
-- [Architecture Overview](docs/ARCHITECTURE.md) - App Router structure, routing, security headers, data flow, and components.
+- [Scoring Rationale & Known Trade-Offs](docs/SCORING_RATIONALE.md) - Why 4 pillars (`350/300/250/100`), research mapping, public-only limits, and controversial/debated choices.
 - [Scoring System (Recruiter-Signal Index)](docs/SCORING.md) - Exact 1000-point 4-pillar deterministic rubric & flagship ranking rules.
-- [API Reference](docs/API.md) - Request/response contracts for `/api/analyze` and `/api/repo-audit`.
+- [Architecture Overview](docs/ARCHITECTURE.md) - App Router structure, page-only routing, security, data flow, and components.
+- [API Reference](docs/API.md) - Request/response contracts for `/api/analyze`, `/api/repo-audit`, and `/api/auth/session`.
 - [Research & References](docs/REFERENCES.md) - Empirical papers, standards, and compliance sources behind the design.
-- [Implementation Steps](docs/IMPLEMENTATION_STEPS.md) - Completed step-by-step transition tracker.
-- [Production Notes & Backlog](docs/PRODUCTION_NOTES.md) - Future hardening, scaling, and optional polish items.
+- [Security Policy](SECURITY.md) - Vulnerability reporting channels, scope, and security architecture highlights.
+- [Changelog](CHANGELOG.md) - Semantic version history (`v1.2.0`).
+- [Production Notes & Backlog](docs/PRODUCTION_NOTES.md) - Remaining roadmap, SEO/GEO/AEO, animations, and verified deep-audit backlog.
 
 ---
 
@@ -89,8 +92,8 @@ npm run build
 │   │   │   └── repo-audit/route.ts    # POST: Single-repo inspection + optional Gemini audit
 │   │   ├── dashboard/page.tsx         # Safe redirect from legacy /dashboard?user=...
 │   │   ├── m/[username]/
-│   │   │   ├── page.tsx               # Canonical /m/{username} overview route
-│   │   │   ├── [tab]/page.tsx         # Validated /m/{username}/{tab} route
+│   │   │   ├── page.tsx               # Legacy /m/{username} handoff -> /overview
+│   │   │   ├── [tab]/page.tsx         # Legacy /m/{username}/{tab} handoff -> /{tab}
 │   │   │   └── repos/[repo]/page.tsx  # Full-screen single-repo audit route
 │   │   ├── globals.css                # Tailwind v4 + Light/Dark theme rules
 │   │   ├── layout.tsx                 # Root layout, theme init script, Footer

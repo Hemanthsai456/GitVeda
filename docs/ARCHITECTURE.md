@@ -10,18 +10,19 @@ GitVeda is built on **Next.js 15 (App Router)** with a clear separation between 
 User Input (username / github.com URL)
         │
         ▼
-  parseGithubUrl() / validateRouteUsername()   [src/lib/github.ts, src/lib/routes.ts]
+  parseGithubUrl() / validateRouteUsername()   [src/lib/github-url.ts, src/lib/routes.ts]
         │
         ▼
-  Clean Route: /m/{username} or /m/{username}/{tab}
-  (Legacy /dashboard?user=... redirects safely via src/app/dashboard/page.tsx)
+  Page-Only Canonical Routes: /overview, /repos, /repo-audit, /brand, /roadmap
+  (Active profile stored in src/lib/active-profile.ts; legacy /m/... redirects cleanly)
         │
         ▼
   POST /api/analyze                            [src/app/api/analyze/route.ts]
+        ├──► security / Turnstile / guest quota (Upstash Redis + in-memory fallback)
         ├──► fetchGitHubData()                 -> REST API + optional GraphQL (365d window)
-        │                                      -> raw.githubusercontent.com (READMEs, workflows)
+        │                                      -> raw.githubusercontent.com (O(n) README scan)
         │                                      -> buildFlagshipShortlist() (top 12 projects)
-        │                                      -> rankFlagshipsWithGemini() / deterministic fallback
+        │                                      -> Deterministic Top 6 + optional Gemini enrichment
         │                                      -> Git Trees + Actions + Releases + Commits (top 6)
         ├──► computeRecruiterScore()           -> 1000-pt 4-pillar RSI [src/lib/git-score.ts]
         └──► runGeminiAnalysis() (optional)    -> Bounded Gemini 3.5 Flash Lite brief [src/lib/gemini.ts]
@@ -34,13 +35,17 @@ User Input (username / github.com URL)
 
 ## Routing & Security
 
-- **Canonical routes**:
+- **Canonical page-only routes** (no GitHub usernames/repo names in the URL bar):
   - `/` - Landing page & profile search (`src/app/page.tsx`).
-  - `/m/[username]` - Profile overview (`src/app/m/[username]/page.tsx`).
-  - `/m/[username]/[tab]` - Validated section tabs: `repos`, `brand`, `roadmap` (`overview` redirects to `/m/[username]`).
-  - `/dashboard` - Server redirect for legacy query-string links (`?user=...&tab=...`).
-  - Invalid usernames (traversal `..`, `/`, `?`, `#`, `\`, reserved GitHub paths) or unknown tabs return `notFound()` (`src/app/not-found.tsx`).
-- **HTTP Security Headers (`next.config.ts`)**: `poweredByHeader: false`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Strict-Transport-Security`.
+  - `/overview`, `/repos`, `/repo-audit`, `/brand`, `/roadmap` - Backed by `src/lib/active-profile.ts` (memory + `sessionStorage`).
+  - `/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/sitemap`, `/sitemap.xml`, `/robots.txt` - Legal, discovery, and crawl routes.
+  - Legacy `/m/[username]...` and `/dashboard?user=...` hand off cleanly and strip usernames from the URL.
+  - Tab switching uses `window.history.replaceState` for instant transitions without full-page remounts.
+- **Security & abuse hardening**:
+  - `src/lib/redis.ts` (`@upstash/redis`): optional distributed rate limiting, L1+L2 public caching (`15-min` Redis TTL), and IP-backed guest quota with clean in-memory fallback.
+  - `src/lib/turnstile.ts` + `src/lib/turnstile-client.ts` + `src/components/TurnstileWidget.tsx`: explicit `interaction-only` Cloudflare Turnstile verification (`TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`).
+  - `src/lib/readme-safe.ts`, `src/lib/url-safety.ts`, `src/lib/request-validation.ts`, `src/lib/cache-policy.ts`.
+  - HTTP Security Headers in `next.config.ts`: `poweredByHeader: false`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Strict-Transport-Security`.
 
 ---
 
@@ -53,8 +58,8 @@ User Input (username / github.com URL)
 
 ### 2. Domain-Fair Flagship Ranker (`src/lib/flagship-ranker.ts`)
 - Evaluates projects across **11 domains** (`Data Analytics / BI`, `ML / AI`, `Data Engineering / ETL`, `Full-Stack App`, `API / Backend`, `Frontend / UI`, `CLI / DevTool`, `Library / SDK`, `Systems / Infra`, `Mobile App`, `Automation / Other`).
-- **Iteration 1**: Calls `gemini-3.5-flash-lite` with badge-stripped evidence packets and validates returned names strictly against the shortlist.
-- **Iteration 2**: Automatic deterministic fallback producing the exact same `FlagshipMeta` shape + `secondaryFlagships` (`Near Flagship`).
+- **Deterministic Top 6** always drives the 1000-pt RSI to protect score stability.
+- When Gemini is available, `gemini-3.5-flash-lite` enriches metadata across the shortlist and may surface up to 2 secondary **`Gemini Pick`** repos outside the Top 6 without altering the primary 6.
 
 ### 3. Deterministic Scoring (`src/lib/git-score.ts`)
 - Computes `RecruiterScoreResult` (`0-1000` across 4 independent pillars), `INSUFFICIENT_PUBLIC_DATA` gate, Confidence badge, informational context flags, and `pickBestFlagshipRepo()` fallback. See [SCORING.md](SCORING.md).

@@ -111,14 +111,14 @@ This document tracks the remaining **incomplete** work for **GitVeda**. All earl
 
 ### 3.3 Product Positioning & Documentation Sync
 - [ ] **Product wording consistency (Section 6):** `src/lib/gemini.ts` prompts as a "technical recruiter" (`recruiterFirstImpression`, `recruiterImpression`) and `/` says "recruiter audit". Explicitly distinguish *portfolio presentation to recruiters* from *predicting hiring outcomes* across landing page, score copy, AI prompts, and docs.
-- [ ] **Finding 21 — `docs/SCORING.md` describes an outdated Gemini ranking flow *(Confirmed Doc Mismatch)*:** Docs claim Gemini semantic ranking runs first with deterministic fallback. Code actually runs deterministic Top 6 first, then Gemini enriches metadata and may add up to 2 secondary `Gemini Pick` repos without altering the Top 6. Update `docs/SCORING.md`.
+- [x] **Finding 21 — `docs/SCORING.md` describes an outdated Gemini ranking flow *(Resolved in docs)*:** Updated `docs/SCORING.md` and `docs/ARCHITECTURE.md` to describe deterministic Top 6 + optional Gemini enrichment (`Gemini Pick`).
 - [ ] **Finding 22 — `docs/SCORING.md` repeats the old issue-solving claim *(Confirmed Doc Mismatch)*:** Update once Finding 6 is resolved.
 - [ ] **Finding 30 — General `README.md` / `docs/SCORING.md` drift *(Confirmed)*:** Sync docs for Gemini ranking, issue-solving evidence, deep-scan coverage, `ciPassing` semantics, and scoring scope.
 
 ### 3.4 Additional Verified Issues Found During Cross-Check
-- [ ] **Extra A — Stale route in `docs/SCORING.md` line 57 *(Confirmed Doc Bug)*:** Still references `/m/{username}/repos/{repo}` instead of the Phase 4 page-only route `/repo-audit`.
-- [ ] **Extra B — Missing `EXTERNAL_WORKFLOW_LIKELY` in `docs/SCORING.md` *(Confirmed Doc Gap)*:** The `info` flag added in `src/lib/git-score.ts` is not listed under *Safeguards & Integrity Context*.
-- [ ] **Extra C — `/api/repo-audit` blocks cold guest requests when Turnstile is active *(Confirmed Trade-off)*:** If a guest hasn't already analyzed that username via `/api/analyze` (so it isn't in `ga_guest`), `src/app/api/repo-audit/route.ts` calls `verifyTurnstileToken(undefined, ...)` and returns `403`. Expected for bot protection, worth documenting clearly in `docs/API.md`.
+- [x] **Extra A — Stale route in `docs/SCORING.md` line 57 *(Resolved in docs)*:** Updated `docs/SCORING.md`, `docs/API.md`, `docs/ARCHITECTURE.md`, and `README.md` to `/repo-audit` and page-only routes.
+- [x] **Extra B — Missing `EXTERNAL_WORKFLOW_LIKELY` in `docs/SCORING.md` *(Resolved in docs)*:** Added `EXTERNAL_WORKFLOW_LIKELY` to `docs/SCORING.md` and `docs/SCORING_RATIONALE.md`.
+- [x] **Extra C — `/api/repo-audit` blocks cold guest requests when Turnstile is active *(Documented in `docs/API.md`)*:** Cold guest requests without first analyzing the username via `/api/analyze` return `403`.
 - [ ] **Extra D — Redis cache outage increases GitHub API load *(Confirmed Operational Note)*:** When L2 Redis reads/writes fail in `src/lib/server-cache.ts`, cold serverless instances miss cache and hit GitHub API directly more often (compounding rate limits alongside Finding 4 and Finding 15).
 
 ---
